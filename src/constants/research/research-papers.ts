@@ -6,6 +6,9 @@ export interface ResearchPaper {
   institution: string;
   status: 'ongoing' | 'completed';
   pdfFileName?: string; // For completed projects
+  pdfUrl?: string; // Externally hosted completed paper
+  repositoryUrl?: string;
+  posterUrl?: string;
   abstract: string;
   sections: {
     introduction: string;
@@ -34,6 +37,36 @@ export interface ResearchPaper {
 }
 
 export const researchPapers: ResearchPaper[] = [
+  {
+    id: 'subagent-routing-bench',
+    title: 'Routing Claude Code Sub-Agents by Model and Effort: A Case Study',
+    author: 'Pablo Leyva',
+    date: 'November 2026',
+    institution: 'New Jersey Institute of Technology',
+    status: 'completed',
+    pdfUrl: 'https://pleyva2004.github.io/subagent-routing-bench/paper.pdf',
+    repositoryUrl: 'https://github.com/pleyva2004/subagent-routing-bench',
+    posterUrl: 'https://pleyva2004.github.io/subagent-routing-bench/poster.html',
+    abstract: 'A benchmark of Claude Haiku 5.5 and Sonnet 5.5 across reasoning-effort settings, using 499 sub-agent runs to evaluate task success, latency, and API-equivalent cost. On the harder coding set, Haiku at low effort cost $0.041 per successful task versus $0.207 for Sonnet at low effort, around 80% less. Higher effort proved useful on long, tool-free reasoning tasks. Nearly all coding configurations succeeded, however, so the results do not establish the limits of coding reliability.',
+    sections: {
+      introduction: 'Which model and reasoning-effort setting should an orchestrator select for each delegated task?',
+      objectives: ['Compare model and effort configurations by success, latency, and estimated cost.', 'Derive task-specific routing guidance.'],
+      significance: {
+        content: 'The study informs cost-aware agent orchestration.',
+        innovations: ['A controlled Claude Code sub-agent harness with fresh worktrees and post-run evaluation.']
+      },
+      methodology: {
+        'Benchmark': ['229 tool-free reasoning runs and 270 coding runs across 22 coding tasks.', 'Costs estimated from session transcripts; code changes graded with tests.']
+      },
+      expectedResults: {
+        outcomes: ['Haiku low cost around one fifth as much per hard-set success as Sonnet low.', 'Sonnet xhigh was the only tested configuration to trace 1,300 statements without failure.'],
+        challenges: ['Coding tasks had a strong ceiling effect; findings are limited to one private Python repository.', 'Review-error overlap was observed in only a handful of cases.'],
+        mitigation: 'Treat the routing guidance as case-study evidence, not a universal model ranking.'
+      },
+      timeline: [{ phase: 'November 16–17, 2026', description: 'Benchmark experiments run.' }],
+      references: [{ title: 'Benchmark repository and implementation', url: 'https://github.com/pleyva2004/subagent-routing-bench' }]
+    }
+  },
   {
     id: 'slm-agentic-workflows',
     title: 'Hyper-Efficient On-Device Small Language Models for Structured Agentic Workflows',
