@@ -310,6 +310,33 @@ export default function ResearchDetail({ paper }: ResearchDetailProps) {
     </motion.div>
   );
 
+  if (paper.status === 'completed' && paper.pdfUrl) {
+    return (
+      <div className="max-w-4xl mx-auto">
+        <Header />
+        <div className="bg-dark-card border border-white/10 rounded-xl p-6 mb-8 backdrop-blur-md">
+          <h2 className="text-xl font-bold mb-3 text-white font-display">Research summary</h2>
+          <p className="text-gray-300 leading-relaxed">{paper.abstract}</p>
+          <div className="flex flex-wrap gap-3 mt-6">
+            <a href={paper.pdfUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-5 py-3 bg-white text-black font-bold rounded-full hover:bg-gray-200 transition-colors">
+              <FiBook /> Read paper (PDF)
+            </a>
+            {paper.repositoryUrl && (
+              <a href={paper.repositoryUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-5 py-3 border border-white/20 rounded-full text-white hover:bg-white/10 transition-colors">
+                View code &amp; data
+              </a>
+            )}
+            {paper.posterUrl && (
+              <a href={paper.posterUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-5 py-3 border border-white/20 rounded-full text-white hover:bg-white/10 transition-colors">
+                View poster
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (paper.status === 'completed' && paper.pdfFileName) {
     return (
       <div className="max-w-4xl mx-auto">

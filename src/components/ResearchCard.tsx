@@ -42,7 +42,7 @@ export default function ResearchCard({ paper, index }: ResearchCardProps) {
                 >
                   {paper.status}
                 </span>
-                {paper.status === 'completed' && paper.pdfFileName && (
+                {paper.status === 'completed' && (paper.pdfFileName || paper.pdfUrl) && (
                   <FiFileText className="text-emerald-400" size={16} />
                 )}
               </div>
