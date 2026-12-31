@@ -19,6 +19,16 @@ const OVERLAP_SHARE = 0.4; // Of the smaller extent.
 const NEAR_SPACINGS = 2.5; // Closer than this many spacings, a column or row reads as one.
 const ALIGN_PX = 12;
 
+// Phones: most equations overlap horizontally, so vertical neighbours are forced out of line.
+const PHONE_WIDTH = 640; // Boards narrower than this.
+const STAGGER_REACH = 3; // Full spacings; vertically closer than this counts as neighbours.
+const STAGGER_CENTER_PX = 56;
+const STAGGER_CENTER_SHARE = 0.16; // Of the board's width, if that is more.
+const STAGGER_EDGE_PX = 40;
+const HUG_CHANCE = 0.7; // Of candidates starting against the left or right margin.
+const HUG_INSET_PX = 30;
+const ALTERNATE_BONUS = 0.2;
+
 export type Spot = {
   /** The untilted element's box. */
   left: number;
@@ -91,6 +101,31 @@ export function placeRound(sizes: Size[], options: PlacementOptions): (Spot | nu
   };
   const taken: Rect[] = [];
   const spots: (Spot | null)[] = sizes.map(() => null);
+  const phone = board.width < PHONE_WIDTH;
+  const staggerPx = Math.max(STAGGER_CENTER_PX, board.width * STAGGER_CENTER_SHARE);
+
+  // Too close to reading as stacked one above the other.
+  const stacked = (a: Rect, b: Rect) =>
+    apartX(a, b) < 0 &&
+    apartY(a, b) < fullSpacing * STAGGER_REACH &&
+    (Math.abs(a.left + a.right - b.left - b.right) / 2 < staggerPx ||
+      Math.abs(a.left - b.left) < STAGGER_EDGE_PX ||
+      Math.abs(a.right - b.right) < STAGGER_EDGE_PX);
+
+  // Which half of the board the box leans to: -1, 0 or 1.
+  const side = (rect: Rect) => Math.sign(rect.left + rect.right - board.width);
+
+  function alternates(rect: Rect): boolean {
+    if (!taken.length) return false;
+    const nearest = taken.reduce((a, b) => (apartY(rect, b) < apartY(rect, a) ? b : a));
+    return side(rect) * side(nearest) < 0;
+  }
+
+  function randomLeft(slackX: number): number {
+    if (!phone || Math.random() >= HUG_CHANCE) return margin + Math.random() * slackX;
+    const inset = Math.random() * Math.min(HUG_INSET_PX, slackX);
+    return margin + (Math.random() < 0.5 ? inset : slackX - inset);
+  }
 
   function score(rect: Rect): number {
     const clearance = Math.min(...[ring, ...taken].map((other) => distance(rect, other)));
@@ -107,7 +142,8 @@ export function placeRound(sizes: Size[], options: PlacementOptions): (Spot | nu
     );
     return (
       (clearance * CLEARANCE_WEIGHT + Math.min(edge, fullSpacing) * EDGE_WEIGHT) / shortSide -
-      penalty
+      penalty +
+      (phone && alternates(rect) ? ALTERNATE_BONUS : 0)
     );
   }
 
@@ -118,11 +154,12 @@ export function placeRound(sizes: Size[], options: PlacementOptions): (Spot | nu
     if (slackY < 0) return null;
     const found: { rect: Rect; score: number }[] = [];
     for (let attempt = 0; attempt < ATTEMPTS && found.length < CANDIDATES; attempt++) {
-      const left = margin + Math.random() * slackX;
+      const left = randomLeft(slackX);
       const top = margin + Math.random() * slackY;
       const rect = { left, top, right: left + w, bottom: top + h };
       if (intersects(rect, keepOut)) continue;
       if (taken.some((other) => distance(rect, other) < apart)) continue;
+      if (phone && taken.some((other) => stacked(rect, other))) continue;
       found.push({ rect, score: score(rect) });
     }
     found.sort((a, b) => b.score - a.score);
