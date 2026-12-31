@@ -86,6 +86,7 @@ const Hero: React.FC = () => {
                   ref={toggleRef}
                   type="button"
                   layoutId="chat-container"
+                  style={{ borderRadius: 12 }}
                   aria-label="Ask me about Pablo"
                   className="group flex h-11 w-full cursor-pointer items-center justify-between rounded-xl pl-4 pr-2 border border-white/10 bg-white/5 text-white/90 transition-colors duration-200 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-12"
                   onClick={() => setAiMode(true)}
