@@ -59,7 +59,8 @@ type Layout = {
   fontPx: number;
   textPx: number;
   margin: number; // Between the equations and the board's edges.
-  gap: number; // Between equations, and around the circle.
+  gap: number; // Twice this is kept clear around the circle.
+  spacing: { minPx: number; share: number }; // Between equations.
 };
 
 type Item = {
@@ -72,6 +73,7 @@ type Item = {
 };
 
 function layoutFor(width: number): Layout {
+  const spacing = width >= 640 ? { minPx: 80, share: 0.09 } : { minPx: 44, share: 0.1 };
   if (width >= 1024) {
     return {
       padding: 40,
@@ -79,11 +81,12 @@ function layoutFor(width: number): Layout {
       textPx: Math.min(38, Math.max(30, width / 36)),
       margin: 32,
       gap: 36,
+      spacing,
     };
   }
-  if (width >= 640) return { padding: 24, fontPx: 25, textPx: 27, margin: 32, gap: 36 };
+  if (width >= 640) return { padding: 24, fontPx: 25, textPx: 27, margin: 32, gap: 36, spacing };
   const textPx = Math.min(20, Math.max(17, width / 21));
-  return { padding: 16, fontPx: 20, textPx, margin: 16, gap: 20 };
+  return { padding: 16, fontPx: 20, textPx, margin: 16, gap: 20, spacing };
 }
 
 const random = (spread: number) => (Math.random() * 2 - 1) * spread;
