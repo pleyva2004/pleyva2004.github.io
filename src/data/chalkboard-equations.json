@@ -1,0 +1,62 @@
+[
+  {
+    "id": "taylor",
+    "name": "Taylor series",
+    "tex": "f(x) = \\sum_{n=0}^{\\infty} \\frac{f^{(n)}(a)}{n!}\\,(x-a)^n"
+  },
+  {
+    "id": "cauchy",
+    "name": "Cauchy sequence",
+    "tex": "\\begin{gathered} \\forall \\varepsilon > 0\\ \\exists N \\in \\mathbb{N} : \\\\ m, n \\ge N \\implies d(x_m, x_n) < \\varepsilon \\end{gathered}"
+  },
+  {
+    "id": "topological-convergence",
+    "name": "Convergence in a topological space",
+    "tex": "\\begin{gathered} x_n \\to x \\iff \\forall U \\ni x \\text{ open}, \\\\ \\exists N : n \\ge N \\implies x_n \\in U \\end{gathered}"
+  },
+  {
+    "id": "euler",
+    "name": "Euler's identity",
+    "tex": "e^{i\\pi} + 1 = 0"
+  },
+  {
+    "id": "gaussian",
+    "name": "Gaussian integral",
+    "tex": "\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}"
+  },
+  {
+    "id": "bayes",
+    "name": "Bayes' theorem",
+    "tex": "P(A \\mid B) = \\frac{P(B \\mid A)\\,P(A)}{P(B)}"
+  },
+  {
+    "id": "clt",
+    "name": "Central limit theorem",
+    "tex": "\\sqrt{n}\\,\\left(\\bar{X}_n - \\mu\\right) \\xrightarrow{d} \\mathcal{N}(0, \\sigma^2)"
+  },
+  {
+    "id": "fourier",
+    "name": "Fourier transform",
+    "tex": "\\hat{f}(\\xi) = \\int_{-\\infty}^{\\infty} f(x)\\, e^{-2\\pi i x \\xi}\\, dx"
+  },
+  {
+    "id": "cauchy-schwarz",
+    "name": "Cauchy–Schwarz inequality",
+    "tex": "\\lvert \\langle u, v \\rangle \\rvert \\le \\lVert u \\rVert \\, \\lVert v \\rVert"
+  },
+  {
+    "id": "gradient-descent",
+    "name": "Gradient descent",
+    "tex": "\\theta_{t+1} = \\theta_t - \\eta \\, \\nabla_\\theta \\mathcal{L}(\\theta_t)"
+  },
+  {
+    "id": "stokes",
+    "name": "Stokes' theorem",
+    "tex": "\\int_{\\partial \\Omega} \\omega = \\int_{\\Omega} d\\omega"
+  },
+  {
+    "id": "basel",
+    "name": "Basel problem",
+    "tex": "\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}"
+  }
+]
