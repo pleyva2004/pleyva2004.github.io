@@ -16,6 +16,8 @@ const TURNS = 1.08;
 const SEGMENTS = 140;
 const STROKE_EM = 0.075;
 const MIN_STROKE = 1.6;
+// Extra breathing room around the quote. Applied after fitting, so the text keeps its size.
+const CIRCLE_GROW = 1.05;
 
 /** A line's viewBox, in MathJax units (1000 = 1em, baseline at y = 0). */
 export type LineBox = { y: number; width: number; height: number };
@@ -24,7 +26,8 @@ export type Centerpiece = {
   lines: { left: number; top: number; width: number; height: number }[];
   path: string;
   strokeWidth: number;
-  /** Distance from the board's middle to the top or bottom of the circle. */
+  /** Half the size of the circle's bounding box, which is centred on the board. */
+  halfWidth: number;
   halfHeight: number;
 };
 
@@ -98,12 +101,13 @@ export function layoutCenterpiece(
     }),
     path: points
       .map((p, i) => {
-        const x = boardW / 2 + p.x * scale;
-        const y = boardH / 2 + p.y * scale;
+        const x = boardW / 2 + p.x * scale * CIRCLE_GROW;
+        const y = boardH / 2 + p.y * scale * CIRCLE_GROW;
         return `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`;
       })
       .join(''),
     strokeWidth,
-    halfHeight: reachY * scale + strokeWidth,
+    halfWidth: reachX * scale * CIRCLE_GROW + strokeWidth,
+    halfHeight: reachY * scale * CIRCLE_GROW + strokeWidth,
   };
 }

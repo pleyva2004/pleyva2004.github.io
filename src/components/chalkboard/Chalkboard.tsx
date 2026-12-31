@@ -15,7 +15,8 @@ const GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
     '</svg>',
 )}")`;
 
-const LABEL = `“${centerpiece.map((line) => line.name).join(' ')}” Chalkboard:${equations.map((equation) => equation.name).join(', ')}`;
+// The equations are picked at random in the browser, so they can't be named here.
+const LABEL = `“${centerpiece.map((line) => line.name).join(' ')}” Equations are written in chalk and change every minute.`;
 
 export default function Chalkboard({ className }: { className?: string }) {
   const boardRef = useRef<HTMLDivElement>(null);

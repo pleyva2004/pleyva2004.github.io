@@ -2,6 +2,7 @@
 import { layoutCenterpiece } from './centerpiece';
 import { createChalk, type Point } from './chalk';
 import type { ChalkEquation } from './equations.generated';
+import { placeRound, type Spot } from './placement';
 
 const CHALK = '#f4f4ef';
 const REST_OPACITY = 0.92;
@@ -18,8 +19,14 @@ const MIN_EQUATION_MS = 2000;
 const MAX_EQUATION_MS = 4800;
 const FILL_MS = 120;
 
+const ROUND_SIZE = 5;
+const ROUND_HOLD_MS = 60_000;
+const PICK_AHEAD_MS = 10_000; // The next round is chosen this long before the hold ends.
+// A larger height change than this is a real resize, not a mobile toolbar.
+const MAX_HEIGHT_DRIFT_PX = 100;
+
 const BETWEEN_MS = 600;
-const FULL_BOARD_MS = 3000;
+const ERASE_STAGGER_MS = 150;
 const ERASE_MS = 800;
 const GHOST_OPACITY = 0.04;
 const GHOST_MS = 2500;
@@ -35,40 +42,36 @@ const CIRCLE_JUMP_PX = 120;
 // Hops are taken out of the drawing time, down to this share, to hold the pacing.
 const MIN_DRAW_SHARE = 0.6;
 
-// Rows are the bands above and below the centerpiece.
 type Layout = {
-  cols: number;
-  rows: 2;
-  padding: number;
+  padding: number; // Around the centerpiece.
   fontPx: number;
   textPx: number;
-  gap: number; // Clear space between the circle and the equations.
+  margin: number; // Between the equations and the board's edges.
+  gap: number; // Between equations, and around the circle.
 };
 
 type Item = {
   el: HTMLDivElement;
   svg: SVGSVGElement;
-  slot: number;
-  // Fixed per item so that a resize does not reshuffle the board.
-  dx: number;
-  dy: number;
   tilt: number;
+  // Null for the centerpiece, which is laid out on its own. `dy` is from the board's middle,
+  // so that equations move with the circle when the height changes a little.
+  spot: { left: number; dy: number; width: number; height: number } | null;
 };
 
 function layoutFor(width: number): Layout {
   if (width >= 1024) {
     return {
-      cols: 3,
-      rows: 2,
       padding: 40,
       fontPx: Math.min(34, Math.max(26, width / 45)),
       textPx: Math.min(38, Math.max(30, width / 36)),
-      gap: 14,
+      margin: 32,
+      gap: 36,
     };
   }
-  if (width >= 640) return { cols: 2, rows: 2, padding: 24, fontPx: 25, textPx: 27, gap: 14 };
+  if (width >= 640) return { padding: 24, fontPx: 25, textPx: 27, margin: 32, gap: 36 };
   const textPx = Math.min(20, Math.max(17, width / 21));
-  return { cols: 1, rows: 2, padding: 16, fontPx: 20, textPx, gap: 10 };
+  return { padding: 16, fontPx: 20, textPx, margin: 16, gap: 20 };
 }
 
 const random = (spread: number) => (Math.random() * 2 - 1) * spread;
@@ -125,7 +128,10 @@ export function createChalkboard(
   // The centerpiece is kept apart from `items`: it is never erased.
   let quote: Item[] = [];
   let circle: { svg: SVGSVGElement; path: SVGPathElement } | null = null;
-  let reserved = 0; // Half the height of the circle.
+  let circleSize = { halfWidth: 0, halfHeight: 0 };
+  // The board size the current round was placed for; null until there is a round.
+  let placedFor: { width: number; height: number } | null = null;
+  let introDone = false;
   const phases: [number, number] = [Math.random() * 2 * Math.PI, Math.random() * 2 * Math.PI];
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let layout: Layout | null = null;
@@ -161,32 +167,14 @@ export function createChalkboard(
   const sleep = (ms: number) => run(board, null, { duration: ms });
 
   function place(item: Item) {
-    if (!layout) return;
-    const { cols, padding, fontPx, gap } = layout;
-    const cellW = (board.clientWidth - padding * 2) / cols;
-    const edge = Math.min(padding, 20);
-    // Each row is the band between a board edge and the circle.
-    const cellH = Math.max(0, board.clientHeight / 2 - reserved - gap - edge);
-    const box = item.svg.viewBox.baseVal;
-    const naturalW = (box.width / 1000) * fontPx;
-    const naturalH = (box.height / 1000) * fontPx;
-    // The margins leave room for the tilt and the stroke.
-    // Multi-column boards keep a gutter so neighbouring equations don't read as one line.
-    const scale = Math.max(0, Math.min(1, (cellW * (cols > 1 ? 0.84 : 0.95)) / naturalW, (cellH * 0.85) / naturalH));
-    const w = naturalW * scale;
-    const h = naturalH * scale;
-    const slackX = Math.max(0, cellW - w) / 2;
-    const slackY = Math.max(0, cellH - h) / 2;
-    const col = item.slot % cols;
-    const row = Math.floor(item.slot / cols);
-    const x = padding + col * cellW + slackX + item.dx * Math.min(slackX * 0.7, 32);
-    const bandTop = row === 0 ? edge : board.clientHeight - edge - cellH;
-    const y = bandTop + slackY + item.dy * Math.min(slackY * 0.7, 36);
+    if (!item.spot) return;
+    const { left, dy, width, height } = item.spot;
+    const top = Math.max(0, Math.min(board.clientHeight - height, board.clientHeight / 2 + dy));
     Object.assign(item.el.style, {
-      left: `${x}px`,
-      top: `${y}px`,
-      width: `${w}px`,
-      height: `${h}px`,
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${width}px`,
+      height: `${height}px`,
       transform: `rotate(${item.tilt}deg)`,
     });
   }
@@ -208,20 +196,57 @@ export function createChalkboard(
       path.style.strokeLinecap = 'round';
       path.style.strokeLinejoin = 'round';
     });
-    return { el, svg, slot: 0, dx: 0, dy: 0, tilt: 0 };
+    return { el, svg, tilt: 0, spot: null };
   }
 
-  function createItem(equation: ChalkEquation, slot: number): Item {
-    const item = { ...buildItem(equation), slot, dx: random(1), dy: random(1), tilt: random(1.5) };
+  function mount(item: Item) {
     items.add(item);
     place(item);
     board.appendChild(item.el);
-    return item;
+  }
+
+  // Distinct pool indices, taking ones outside `avoid` first.
+  function pickIndices(avoid: number[]): number[] {
+    const order = equations.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const fresh = order.filter((i) => !avoid.includes(i));
+    return [...fresh, ...order.filter((i) => avoid.includes(i))].slice(0, ROUND_SIZE);
+  }
+
+  // Gives each equation a spot; the ones that don't fit are left out of the round.
+  function prepareRound(picked: number[]): { indices: number[]; round: Item[] } {
+    if (!layout) return { indices: [], round: [] };
+    const width = board.clientWidth;
+    const height = board.clientHeight;
+    const built = picked.map((index) => ({ index, item: buildItem(equations[index]) }));
+    const spots = placeRound(
+      built.map(({ item }) => {
+        const box = item.svg.viewBox.baseVal;
+        return { width: box.width / 1000, height: box.height / 1000 };
+      }),
+      { ...layout, board: { width, height }, circle: circleSize },
+    );
+    placedFor = { width, height };
+
+    const placed = built.flatMap(({ index, item }, i) => {
+      const spot: Spot | null = spots[i];
+      if (!spot) return [];
+      item.tilt = spot.tilt;
+      item.spot = { left: spot.left, dy: spot.top - height / 2, width: spot.width, height: spot.height };
+      return [{ index, item }];
+    });
+    const indices = placed.map(({ index }) => index);
+    board.dataset.equationIndices = indices.join(',');
+    board.dataset.nextEquationIndices = '';
+    return { indices, round: placed.map(({ item }) => item) };
   }
 
   function placeCenterpiece() {
     if (!layout || !circle) return;
-    const { lines, path, strokeWidth, halfHeight } = layoutCenterpiece(
+    const { lines, path, strokeWidth, halfWidth, halfHeight } = layoutCenterpiece(
       quote.map((line) => line.svg.viewBox.baseVal),
       board.clientWidth,
       board.clientHeight,
@@ -240,7 +265,7 @@ export function createChalkboard(
     });
     circle.path.setAttribute('d', path);
     circle.path.style.strokeWidth = String(strokeWidth);
-    reserved = halfHeight;
+    circleSize = { halfWidth, halfHeight };
   }
 
   function createCenterpiece() {
@@ -338,7 +363,7 @@ export function createChalkboard(
       const duration = ms * Math.min(pace, 1.8) * share;
       const start = () => at(0);
       const distance = chalk.tip ? distanceBetween(chalk.tip, start()) : 0;
-      // The first glyph is reached from another slot, along an arc.
+      // The first glyph is reached from another equation, along an arc.
       const swing = index === 0 && distance > 0;
       const travel = animate(board, null, {
         duration: swing
@@ -404,17 +429,14 @@ export function createChalkboard(
       { duration: ERASE_MS, easing: 'ease-in-out' },
     );
     el.style.opacity = '0';
-    // The ghost lingers underneath while the next equation is written over it.
+    // The ghost lingers underneath while the next round is written.
     run(el, [{ opacity: GHOST_OPACITY }, { opacity: 0 }], { duration: GHOST_MS }).then(
       () => removeItem(item),
       () => {},
     );
   }
 
-  async function loop(slots: number, current: number) {
-    const shown: Item[] = [];
-    let next = 0;
-    const take = () => equations[next++ % equations.length];
+  async function writeCenterpiece() {
     await sleep(BETWEEN_MS / 2);
     for (const line of quote) {
       // write() hides the glyphs before it first yields, so nothing flashes.
@@ -423,47 +445,84 @@ export function createChalkboard(
       await sleep(LINE_PAUSE_MS);
     }
     await drawCircle();
+    introDone = true;
+  }
+
+  // Write, hold, erase, forever. The hold is made of sleeps, so it pauses with everything else.
+  async function playRounds(current: number) {
     await sleep(BETWEEN_MS);
-    for (let slot = 0; slot < slots; slot++) {
-      shown[slot] = createItem(take(), slot);
-      await write(shown[slot]);
-      await sleep(BETWEEN_MS);
-    }
-    // Slots were filled in order, so cycling through them always erases the oldest.
-    for (let slot = 0; current === generation; slot = (slot + 1) % slots) {
-      await sleep(FULL_BOARD_MS);
-      await erase(shown[slot]);
-      shown[slot] = createItem(take(), slot);
-      await write(shown[slot]);
+    let picked = pickIndices([]);
+    while (current === generation) {
+      const { indices, round } = prepareRound(picked);
+      for (const [i, item] of round.entries()) {
+        if (i) await sleep(BETWEEN_MS);
+        mount(item);
+        await write(item);
+      }
+      await sleep(ROUND_HOLD_MS - PICK_AHEAD_MS);
+      picked = pickIndices(indices);
+      board.dataset.nextEquationIndices = picked.join(',');
+      await sleep(PICK_AHEAD_MS);
+      await Promise.all(
+        round.map(async (item, i) => {
+          await sleep(i * ERASE_STAGGER_MS);
+          await erase(item);
+        }),
+      );
     }
   }
 
-  function clear() {
-    generation++;
+  // Cancels everything in flight and returns a check for whether a new run is still current.
+  function cancel(): () => boolean {
+    const current = ++generation;
     animations.forEach((animation) => animation.cancel());
     animations.clear();
     items.forEach(removeItem);
-    removeCenterpiece();
     chalk.reset();
+    placedFor = null;
+    board.dataset.equationIndices = '';
+    board.dataset.nextEquationIndices = '';
+    return () => current === generation;
+  }
+
+  function guard(run: Promise<void>, isCurrent: () => boolean) {
+    run.catch((error: unknown) => {
+      // A cancelled run rejects with AbortError; anything else is a real bug.
+      if (isCurrent()) console.error(error);
+    });
+  }
+
+  // New equations in new places, leaving the centerpiece as it is.
+  function startRounds() {
+    const isCurrent = cancel();
+    if (motion.matches) prepareRound(pickIndices([])).round.forEach(mount);
+    else guard(playRounds(generation), isCurrent);
+  }
+
+  function clear() {
+    cancel();
+    removeCenterpiece();
+    introDone = false;
   }
 
   function start() {
     clear();
     if (!layout) return;
-    const slots = layout.cols * layout.rows;
-    // First, because the equation slots are laid out around it.
+    // First, because the equations are placed around it.
     createCenterpiece();
     if (motion.matches) {
-      equations.slice(0, slots).forEach(createItem);
+      introDone = true;
+      startRounds();
       return;
     }
     quote.forEach((line) => (line.el.style.visibility = 'hidden'));
     if (circle) circle.path.style.opacity = '0';
     const current = generation;
-    loop(slots, current).catch((error: unknown) => {
-      // A cancelled run rejects with AbortError; anything else is a real bug.
-      if (current === generation) console.error(error);
-    });
+    const isCurrent = () => current === generation;
+    guard(
+      writeCenterpiece().then(() => playRounds(current)),
+      isCurrent,
+    );
   }
 
   function syncPause() {
@@ -474,14 +533,18 @@ export function createChalkboard(
 
   const resize = new ResizeObserver(() => {
     if (!board.clientWidth || !board.clientHeight) return;
-    const previous = layout;
+    const first = !layout;
     layout = layoutFor(board.clientWidth);
     chalk.resize(board.clientWidth, board.clientHeight);
-    // Height-only changes (mobile toolbars) just refit; a new slot count starts over.
-    if (previous?.cols === layout.cols && previous.rows === layout.rows) {
-      placeCenterpiece();
-      items.forEach(place);
-    } else start();
+    if (first) return start();
+    placeCenterpiece();
+    // Small height changes (mobile toolbars) keep the round; anything bigger gets a fresh one.
+    const resized =
+      placedFor &&
+      (Math.abs(board.clientWidth - placedFor.width) > 2 ||
+        Math.abs(board.clientHeight - placedFor.height) > MAX_HEIGHT_DRIFT_PX);
+    if (introDone && resized) startRounds();
+    else items.forEach(place);
   });
   const intersection = new IntersectionObserver((entries) => {
     onScreen = entries[entries.length - 1].isIntersecting;

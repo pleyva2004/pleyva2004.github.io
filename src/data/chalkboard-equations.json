@@ -58,5 +58,110 @@
     "id": "basel",
     "name": "Basel problem",
     "tex": "\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}"
+  },
+  {
+    "id": "ftc",
+    "name": "Fundamental theorem of calculus",
+    "tex": "\\int_a^b f'(x)\\,dx = f(b) - f(a)"
+  },
+  {
+    "id": "cauchy-integral",
+    "name": "Cauchy's integral formula",
+    "tex": "f(a) = \\frac{1}{2\\pi i} \\oint_{\\gamma} \\frac{f(z)}{z - a}\\, dz"
+  },
+  {
+    "id": "normal",
+    "name": "Normal distribution",
+    "tex": "f(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}}\\, e^{-\\frac{(x-\\mu)^2}{2\\sigma^2}}"
+  },
+  {
+    "id": "least-squares",
+    "name": "Least squares",
+    "tex": "\\hat{\\beta} = (X^{\\top}X)^{-1} X^{\\top} y"
+  },
+  {
+    "id": "kl",
+    "name": "KL divergence",
+    "tex": "D_{\\mathrm{KL}}(P \\,\\|\\, Q) = \\sum_{x} P(x) \\log \\frac{P(x)}{Q(x)}"
+  },
+  {
+    "id": "binomial",
+    "name": "Binomial theorem",
+    "tex": "(x + y)^n = \\sum_{k=0}^{n} \\binom{n}{k} x^{k} y^{n-k}"
+  },
+  {
+    "id": "euler-product",
+    "name": "Euler product",
+    "tex": "\\zeta(s) = \\sum_{n=1}^{\\infty} \\frac{1}{n^{s}} = \\prod_{p \\text{ prime}} \\frac{1}{1 - p^{-s}}"
+  },
+  {
+    "id": "slln",
+    "name": "Strong law of large numbers",
+    "tex": "\\Pr\\left( \\lim_{n \\to \\infty} \\bar{X}_n = \\mu \\right) = 1"
+  },
+  {
+    "id": "homeomorphism",
+    "name": "Homeomorphism",
+    "tex": "\\begin{gathered} X \\cong Y \\iff \\exists\\, f : X \\to Y \\text{ bijective}, \\\\ f \\text{ and } f^{-1} \\text{ continuous} \\end{gathered}"
+  },
+  {
+    "id": "fundamental-group",
+    "name": "Fundamental group of the circle",
+    "tex": "\\pi_1(S^1) \\cong \\mathbb{Z}"
+  },
+  {
+    "id": "gauss-bonnet",
+    "name": "Gauss–Bonnet theorem",
+    "tex": "\\int_M K\\,dA + \\int_{\\partial M} k_g\\,ds = 2\\pi\\,\\chi(M)"
+  },
+  {
+    "id": "nullstellensatz",
+    "name": "Hilbert's Nullstellensatz",
+    "tex": "I\\big(V(J)\\big) = \\sqrt{J}"
+  },
+  {
+    "id": "riemann-roch",
+    "name": "Riemann–Roch theorem",
+    "tex": "\\ell(D) - \\ell(K - D) = \\deg D - g + 1"
+  },
+  {
+    "id": "elliptic-curve",
+    "name": "Elliptic curve",
+    "tex": "y^2 = x^3 + ax + b, \\quad 4a^3 + 27b^2 \\neq 0"
+  },
+  {
+    "id": "fermat-little",
+    "name": "Fermat's little theorem",
+    "tex": "a^{p} \\equiv a \\pmod{p}"
+  },
+  {
+    "id": "first-isomorphism",
+    "name": "First isomorphism theorem",
+    "tex": "G / \\ker\\varphi \\cong \\operatorname{im}\\varphi"
+  },
+  {
+    "id": "spectral",
+    "name": "Spectral theorem",
+    "tex": "A = A^{*} \\implies A = U \\Lambda U^{*}"
+  },
+  {
+    "id": "yoneda",
+    "name": "Yoneda lemma",
+    "tex": "\\operatorname{Nat}\\big(\\operatorname{Hom}(A, -),\\, F\\big) \\cong F(A)"
+  },
+  {
+    "id": "newton",
+    "name": "Newton's method",
+    "tex": "x_{n+1} = x_n - \\frac{f(x_n)}{f'(x_n)}"
+  },
+  {
+    "id": "risk-minimization",
+    "name": "Expected risk minimization",
+    "tex": "\\theta^{*} = \\operatorname*{arg\\,min}_{\\theta}\\; \\mathbb{E}_{(x,y) \\sim \\mathcal{D}}\\big[\\mathcal{L}\\big(f_\\theta(x),\\, y\\big)\\big]"
+  },
+  {
+    "id": "mse",
+    "name": "Mean squared error (bias–variance)",
+    "tex": "\\begin{gathered} \\operatorname{MSE}(\\hat{\\theta}) = \\mathbb{E}\\big[(\\hat{\\theta} - \\theta)^2\\big] \\\\ = \\operatorname{Var}(\\hat{\\theta}) + \\operatorname{Bias}(\\hat{\\theta})^2 \\end{gathered}"
   }
 ]
