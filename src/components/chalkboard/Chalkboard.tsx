@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import { createChalkboard } from './engine';
-import { equations } from './equations.generated';
+import { centerpiece, equations } from './equations.generated';
 
 // Multiplied over the board: black stays black, chalk picks up speckle. Rasterised once, then tiled.
 const GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
@@ -15,14 +15,14 @@ const GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
     '</svg>',
 )}")`;
 
-const LABEL = `Chalkboard: ${equations.map((equation) => equation.name).join(', ')}`;
+const LABEL = `“${centerpiece.map((line) => line.name).join(' ')}” Chalkboard:${equations.map((equation) => equation.name).join(', ')}`;
 
 export default function Chalkboard({ className }: { className?: string }) {
   const boardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!boardRef.current) return;
-    return createChalkboard(boardRef.current, equations);
+    return createChalkboard(boardRef.current, equations, centerpiece);
   }, []);
 
   // No position class on the root, so the parent's `absolute inset-0` always wins.

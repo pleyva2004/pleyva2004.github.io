@@ -30,6 +30,8 @@ type Particle = {
 type Follower = {
   animation: Animation;
   drawing: boolean;
+  // The longest step in one frame that still counts as the same stroke.
+  jump?: number;
   at: (progress: number) => Point & { lift: number };
 };
 
@@ -157,7 +159,7 @@ export function createChalk(board: HTMLElement) {
     lift = next.lift;
     if (!follower.drawing || !previous) return;
     const distance = Math.hypot(tip.x - previous.x, tip.y - previous.y);
-    if (distance > JUMP_PX) return;
+    if (distance > (follower.jump ?? JUMP_PX)) return;
     travelled += distance;
     while (travelled >= spacing) {
       travelled -= spacing;
@@ -258,11 +260,12 @@ export function createChalk(board: HTMLElement) {
     },
 
     // Touches down at pointAt(0) with a puff, then stays on the point being stroked.
-    draw(animation: Animation, pointAt: (progress: number) => Point) {
+    // Pass a larger `jump` for a long unbroken stroke, which moves fast enough to look like one.
+    draw(animation: Animation, pointAt: (progress: number) => Point, jump?: number) {
       tip = pointAt(0);
       lift = 0;
       for (let i = Math.round(between(6, 12)); i > 0; i--) emit(tip);
-      follow({ animation, drawing: true, at: (t) => ({ ...pointAt(t), lift: 0 }) });
+      follow({ animation, drawing: true, jump, at: (t) => ({ ...pointAt(t), lift: 0 }) });
     },
 
     lift(animation: Animation) {
