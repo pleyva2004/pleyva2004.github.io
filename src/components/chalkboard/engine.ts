@@ -1,4 +1,5 @@
 // Imperative board: React never re-renders while chalk is moving.
+import { createChalk, type Point } from './chalk';
 import type { ChalkEquation } from './equations.generated';
 
 const CHALK = '#f4f4ef';
@@ -22,6 +23,14 @@ const ERASE_MS = 800;
 const GHOST_OPACITY = 0.04;
 const GHOST_MS = 2500;
 
+const HOP_MIN_MS = 60;
+const HOP_MAX_MS = 140;
+const SWING_MIN_MS = 350;
+const SWING_MAX_MS = 500;
+const LIFT_MS = 120;
+// Hops are taken out of the drawing time, down to this share, to hold the pacing.
+const MIN_DRAW_SHARE = 0.6;
+
 type Layout = { cols: number; rows: number; padding: number; fontPx: number };
 
 type Item = {
@@ -44,6 +53,48 @@ function layoutFor(width: number): Layout {
 
 const random = (spread: number) => (Math.random() * 2 - 1) * spread;
 
+const distanceBetween = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
+const hopMs = (distance: number) => Math.min(HOP_MAX_MS, HOP_MIN_MS + distance * 1.2);
+
+// Maps a glyph's drawing progress to board pixels. Measured relative to the root svg and
+// combined with the item's own box, so it survives resizes and doesn't rely on
+// getScreenCTM including CSS transforms (WebKit has not always done so).
+function tracer(item: Item, glyph: SVGGeometryElement, length: number): (progress: number) => Point {
+  const isRect = glyph instanceof SVGRectElement;
+  // A rect's own CTM would include the scaleX animation, so start from its parent.
+  const source = (isRect ? glyph.parentNode : glyph) as SVGGraphicsElement;
+  const root = item.svg.getScreenCTM();
+  const own = source.getScreenCTM();
+  let matrix = root && own ? root.inverse().multiply(own) : item.svg.createSVGMatrix();
+  if (isRect) {
+    const transform = glyph.transform.baseVal.consolidate();
+    if (transform) matrix = matrix.multiply(transform.matrix);
+  }
+  const box = item.svg.viewBox.baseVal;
+
+  return (progress) => {
+    let x: number;
+    let y: number;
+    if (glyph instanceof SVGRectElement) {
+      x = glyph.x.baseVal.value + length * progress;
+      y = glyph.y.baseVal.value + glyph.height.baseVal.value / 2;
+    } else {
+      ({ x, y } = glyph.getPointAtLength(length * progress));
+    }
+    const { left, top, width, height } = item.el.style;
+    const w = parseFloat(width);
+    const h = parseFloat(height);
+    const scale = w / box.width;
+    const dx = (matrix.a * x + matrix.c * y + matrix.e - box.x) * scale - w / 2;
+    const dy = (matrix.b * x + matrix.d * y + matrix.f - box.y) * scale - h / 2;
+    const rad = (item.tilt * Math.PI) / 180;
+    return {
+      x: parseFloat(left) + w / 2 + dx * Math.cos(rad) - dy * Math.sin(rad),
+      y: parseFloat(top) + h / 2 + dx * Math.sin(rad) + dy * Math.cos(rad),
+    };
+  };
+}
+
 export function createChalkboard(board: HTMLElement, equations: ChalkEquation[]): () => void {
   const animations = new Set<Animation>();
   const items = new Set<Item>();
@@ -52,9 +103,11 @@ export function createChalkboard(board: HTMLElement, equations: ChalkEquation[])
   let generation = 0;
   let onScreen = true;
   let paused = document.hidden;
+  const chalk = createChalk(board);
+  chalk.setPaused(paused);
 
   // Every timed thing, pauses included, is an Animation, so pause/cancel covers all of it.
-  function run(el: Element, keyframes: Keyframe[] | null, options: KeyframeAnimationOptions) {
+  function animate(el: Element, keyframes: Keyframe[] | null, options: KeyframeAnimationOptions) {
     const animation = el.animate(keyframes, options);
     animations.add(animation);
     if (paused) animation.pause();
@@ -67,8 +120,11 @@ export function createChalkboard(board: HTMLElement, equations: ChalkEquation[])
     );
     // Cancelling rejects; callers that do not await must not surface that.
     done.catch(() => {});
-    return done;
+    return { animation, done };
   }
+
+  const run = (el: Element, keyframes: Keyframe[] | null, options: KeyframeAnimationOptions) =>
+    animate(el, keyframes, options).done;
 
   const sleep = (ms: number) => run(board, null, { duration: ms });
 
@@ -130,7 +186,11 @@ export function createChalkboard(board: HTMLElement, equations: ChalkEquation[])
   }
 
   async function write(item: Item) {
-    const glyphs = Array.from(item.svg.querySelectorAll<SVGGeometryElement>('path, rect'));
+    // MathJax emits empty paths (e.g. for spaces): they draw nothing, and getPointAtLength throws on them.
+    const glyphs = Array.from(item.svg.querySelectorAll<SVGGeometryElement>('path, rect')).filter(
+      (glyph) =>
+        glyph instanceof SVGRectElement ? glyph.width.baseVal.value > 0 : glyph.getTotalLength() > 0,
+    );
     const strokes = glyphs.map((glyph) => {
       glyph.style.opacity = '0';
       const length =
@@ -142,25 +202,51 @@ export function createChalkboard(board: HTMLElement, equations: ChalkEquation[])
     const pace =
       Math.min(MAX_EQUATION_MS, Math.max(MIN_EQUATION_MS, total)) / Math.max(total, 1);
 
-    for (const { glyph, length, ms } of strokes) {
-      const duration = ms * Math.min(pace, 1.8);
+    const traced = strokes.map((stroke) => ({ ...stroke, at: tracer(item, stroke.glyph, stroke.length) }));
+    const drawing = total * Math.min(pace, 1.8);
+    const hopping = traced
+      .slice(1)
+      .reduce((sum, { at }, i) => sum + hopMs(distanceBetween(traced[i].at(1), at(0))), 0);
+    const share = Math.max(MIN_DRAW_SHARE, 1 - hopping / Math.max(drawing, 1));
+
+    for (const [index, { glyph, length, ms, at }] of traced.entries()) {
+      const duration = ms * Math.min(pace, 1.8) * share;
+      const start = () => at(0);
+      const distance = chalk.tip ? distanceBetween(chalk.tip, start()) : 0;
+      // The first glyph is reached from another slot, along an arc.
+      const swing = index === 0 && distance > 0;
+      const travel = animate(board, null, {
+        duration: swing
+          ? Math.min(SWING_MAX_MS, SWING_MIN_MS + distance * 0.25)
+          : hopMs(distance),
+        easing: 'ease-in-out',
+      });
+      chalk.travel(travel.animation, start, swing ? Math.min(70, distance * 0.2) : 0);
+      await travel.done;
+      chalk.finish();
       glyph.style.opacity = '';
       if (glyph instanceof SVGRectElement) {
         glyph.style.transformBox = 'fill-box';
         glyph.style.transformOrigin = 'left center';
-        await run(glyph, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
+        const grow = animate(glyph, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
           duration,
           easing: 'ease-out',
         });
+        chalk.draw(grow.animation, at);
+        await grow.done;
+        chalk.finish();
         continue;
       }
       glyph.style.fillOpacity = '0';
       glyph.style.strokeWidth = String(WRITE_STROKE);
       glyph.style.strokeDasharray = `${length} ${length}`;
-      await run(glyph, [{ strokeDashoffset: length }, { strokeDashoffset: 0 }], {
+      const stroke = animate(glyph, [{ strokeDashoffset: length }, { strokeDashoffset: 0 }], {
         duration,
         easing: 'ease-in-out',
       });
+      chalk.draw(stroke.animation, at);
+      await stroke.done;
+      chalk.finish();
       glyph.style.strokeDasharray = '';
       glyph.style.fillOpacity = '';
       glyph.style.strokeWidth = String(REST_STROKE);
@@ -174,6 +260,8 @@ export function createChalkboard(board: HTMLElement, equations: ChalkEquation[])
         { duration: FILL_MS },
       );
     }
+    // Not awaited: it comes to rest while the board moves on.
+    chalk.lift(animate(board, null, { duration: LIFT_MS }).animation);
   }
 
   async function erase(item: Item) {
@@ -222,6 +310,7 @@ export function createChalkboard(board: HTMLElement, equations: ChalkEquation[])
     animations.forEach((animation) => animation.cancel());
     animations.clear();
     items.forEach(removeItem);
+    chalk.reset();
   }
 
   function start() {
@@ -242,12 +331,14 @@ export function createChalkboard(board: HTMLElement, equations: ChalkEquation[])
   function syncPause() {
     paused = document.hidden || !onScreen;
     animations.forEach((animation) => (paused ? animation.pause() : animation.play()));
+    chalk.setPaused(paused);
   }
 
   const resize = new ResizeObserver(() => {
     if (!board.clientWidth || !board.clientHeight) return;
     const previous = layout;
     layout = layoutFor(board.clientWidth);
+    chalk.resize(board.clientWidth, board.clientHeight);
     // Height-only changes (mobile toolbars) just refit; a new slot count starts over.
     if (previous?.cols === layout.cols && previous.rows === layout.rows) items.forEach(place);
     else start();
@@ -268,5 +359,6 @@ export function createChalkboard(board: HTMLElement, equations: ChalkEquation[])
     document.removeEventListener('visibilitychange', syncPause);
     motion.removeEventListener('change', start);
     clear();
+    chalk.destroy();
   };
 }
