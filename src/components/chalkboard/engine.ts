@@ -1,6 +1,7 @@
 // Imperative board: React never re-renders while chalk is moving.
 import { layoutCenterpiece } from './centerpiece';
 import { createChalk, type Point } from './chalk';
+import { createEraser } from './eraser';
 import type { ChalkEquation } from './equations.generated';
 import { placeRound, type Spot } from './placement';
 
@@ -26,10 +27,6 @@ const PICK_AHEAD_MS = 10_000; // The next round is chosen this long before the h
 const MAX_HEIGHT_DRIFT_PX = 100;
 
 const BETWEEN_MS = 600;
-const ERASE_STAGGER_MS = 150;
-const ERASE_MS = 800;
-const GHOST_OPACITY = 0.04;
-const GHOST_MS = 2500;
 
 const HOP_MIN_MS = 60;
 const HOP_MAX_MS = 140;
@@ -75,6 +72,16 @@ function layoutFor(width: number): Layout {
 }
 
 const random = (spread: number) => (Math.random() * 2 - 1) * spread;
+
+// Outside production, `?hold=<seconds>` shortens the hold so the erase can be checked.
+function roundTiming(): { holdMs: number; pickAheadMs: number } {
+  let holdMs = ROUND_HOLD_MS;
+  if (process.env.NODE_ENV !== 'production') {
+    const seconds = Number(new URLSearchParams(window.location.search).get('hold'));
+    if (Number.isFinite(seconds) && seconds > 0) holdMs = seconds * 1000;
+  }
+  return { holdMs, pickAheadMs: Math.min(PICK_AHEAD_MS, holdMs / 2) };
+}
 
 const distanceBetween = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 const hopMs = (distance: number) => Math.min(HOP_MAX_MS, HOP_MIN_MS + distance * 1.2);
@@ -165,6 +172,8 @@ export function createChalkboard(
     animate(el, keyframes, options).done;
 
   const sleep = (ms: number) => run(board, null, { duration: ms });
+
+  const eraser = createEraser(board, animate, chalk);
 
   function place(item: Item) {
     if (!item.spot) return;
@@ -414,28 +423,6 @@ export function createChalkboard(
     chalk.lift(animate(board, null, { duration: LIFT_MS }).animation);
   }
 
-  async function erase(item: Item) {
-    const { el } = item;
-    const from = el.style.transform;
-    el.style.opacity = String(GHOST_OPACITY);
-    el.style.filter = 'blur(3px)';
-    await run(
-      el,
-      [
-        { opacity: REST_OPACITY, filter: 'blur(0px)', transform: from },
-        { opacity: 0.35, filter: 'blur(2px)', transform: `${from} translateX(10px) scaleX(1.03)` },
-        { opacity: GHOST_OPACITY, filter: 'blur(3px)', transform: from },
-      ],
-      { duration: ERASE_MS, easing: 'ease-in-out' },
-    );
-    el.style.opacity = '0';
-    // The ghost lingers underneath while the next round is written.
-    run(el, [{ opacity: GHOST_OPACITY }, { opacity: 0 }], { duration: GHOST_MS }).then(
-      () => removeItem(item),
-      () => {},
-    );
-  }
-
   async function writeCenterpiece() {
     await sleep(BETWEEN_MS / 2);
     for (const line of quote) {
@@ -451,6 +438,7 @@ export function createChalkboard(
   // Write, hold, erase, forever. The hold is made of sleeps, so it pauses with everything else.
   async function playRounds(current: number) {
     await sleep(BETWEEN_MS);
+    const { holdMs, pickAheadMs } = roundTiming();
     let picked = pickIndices([]);
     while (current === generation) {
       const { indices, round } = prepareRound(picked);
@@ -459,16 +447,11 @@ export function createChalkboard(
         mount(item);
         await write(item);
       }
-      await sleep(ROUND_HOLD_MS - PICK_AHEAD_MS);
+      await sleep(holdMs - pickAheadMs);
       picked = pickIndices(indices);
       board.dataset.nextEquationIndices = picked.join(',');
-      await sleep(PICK_AHEAD_MS);
-      await Promise.all(
-        round.map(async (item, i) => {
-          await sleep(i * ERASE_STAGGER_MS);
-          await erase(item);
-        }),
-      );
+      await sleep(pickAheadMs);
+      await eraser.erase(round, removeItem);
     }
   }
 
@@ -479,6 +462,7 @@ export function createChalkboard(
     animations.clear();
     items.forEach(removeItem);
     chalk.reset();
+    eraser.reset();
     placedFor = null;
     board.dataset.equationIndices = '';
     board.dataset.nextEquationIndices = '';
@@ -562,6 +546,7 @@ export function createChalkboard(
     document.removeEventListener('visibilitychange', syncPause);
     motion.removeEventListener('change', start);
     clear();
+    eraser.destroy();
     chalk.destroy();
   };
 }

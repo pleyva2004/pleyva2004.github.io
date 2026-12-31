@@ -7,8 +7,9 @@ const LIFT_PX = 2.5; // Per axis, up and to the right: about 3.5px off the line.
 const JUMP_PX = 30; // A larger step in one frame is a new subpath, not a stroke.
 
 const SMALL_BOARD = 640;
-const MAX_PARTICLES = 220;
-const MAX_PARTICLES_SMALL = 90;
+const MAX_PARTICLES = 320;
+const MAX_PARTICLES_SMALL = 140;
+const DRIFT_SHARE = 0.2; // Of the eraser's dust: hangs in the air and falls slowly.
 const SPECK_SHARE = 0.2;
 const SPECK_MS = 3000;
 const GRAVITY = 0.00025; // px/ms²
@@ -25,7 +26,12 @@ type Particle = {
   life: number;
   // Specks settle at this height; flying dust has none.
   floor: number | null;
+  // Share of normal gravity; 1 if omitted.
+  weight?: number;
 };
+
+// Something else moved by this loop (the eraser).
+type Sweeper = { animation: Animation; update: (progress: number) => void };
 
 type Follower = {
   animation: Animation;
@@ -92,6 +98,7 @@ export function createChalk(board: HTMLElement) {
   let tip: Point | null = null;
   let lift = 1;
   let follower: Follower | null = null;
+  let sweeper: Sweeper | null = null;
   let particles: Particle[] = [];
   let travelled = 0;
   let spacing = 3;
@@ -180,7 +187,7 @@ export function createChalk(board: HTMLElement) {
       if (p.age >= p.life) return false;
       if (p.floor === null) {
         p.vx *= drag;
-        p.vy = p.vy * drag + GRAVITY * dt;
+        p.vy = p.vy * drag + GRAVITY * (p.weight ?? 1) * dt;
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
@@ -211,8 +218,14 @@ export function createChalk(board: HTMLElement) {
       if (finished) follower = null;
       position(wobble);
     }
+    if (sweeper) {
+      const { animation, update } = sweeper;
+      const finished = animation.playState === 'finished';
+      update(finished ? 1 : (animation.effect?.getComputedTiming().progress ?? 0));
+      if (finished) sweeper = null;
+    }
     render(dt);
-    if (follower || particles.length) kick();
+    if (follower || sweeper || particles.length) kick();
     else last = 0;
   }
 
@@ -236,6 +249,39 @@ export function createChalk(board: HTMLElement) {
   return {
     get tip() {
       return tip;
+    },
+
+    stick,
+
+    // Calls `update` with the animation's progress on every frame.
+    sweep(animation: Animation, update: (progress: number) => void) {
+      sweeper = { animation, update };
+      update(0);
+      kick();
+    },
+
+    // Like finish(), for a sweep.
+    finishSweep() {
+      sweeper?.update(1);
+      sweeper = null;
+      kick();
+    },
+
+    // One grain of the fine powder an eraser throws off; velocity is in px/ms.
+    puff({ x, y }: Point, vx: number, vy: number) {
+      const drifts = Math.random() < DRIFT_SHARE;
+      add({
+        x,
+        y,
+        vx,
+        vy,
+        r: between(0.4, 1.4),
+        alpha: between(0.3, 0.8),
+        age: 0,
+        life: drifts ? between(1200, 1600) : between(600, 1200),
+        floor: null,
+        weight: drifts ? 0.3 : 1,
+      });
     },
 
     // Lifted move to `to`; `arc` bows the path upwards by that many pixels.
@@ -302,12 +348,14 @@ export function createChalk(board: HTMLElement) {
     setPaused(value: boolean) {
       paused = value;
       if (paused) stop();
-      else if (follower || particles.length) kick();
+      else if (follower || sweeper || particles.length) kick();
     },
 
     reset() {
       stop();
       follower = null;
+      sweeper = null;
+      stick.style.opacity = '';
       particles = [];
       tip = null;
       lift = 1;
