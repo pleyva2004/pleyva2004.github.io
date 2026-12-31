@@ -7,7 +7,6 @@ import { useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import Header from '../components/Header';
 import Hero from '../components/Hero';
-import Timeline from '../components/Timeline';
 import Contact from '../components/Contact';
 import Sidebar from '../components/Sidebar';
 import WorkInProgress from '../components/WorkInProgress';
@@ -20,7 +19,7 @@ export default function Home() {
   const featuredPaper = researchPapers.find((paper) => paper.id === 'subagent-routing-bench');
 
   return (
-    <div className="min-h-screen text-foreground">
+    <div className="min-h-screen bg-black text-foreground">
       <Sidebar
         onNetworkToggle={() => setIsNetworkVisible(true)}
         onChatToggle={() => setIsChatVisible(true)}
@@ -49,7 +48,6 @@ export default function Home() {
             </div>
           </section>
         )}
-        <Timeline />
         <Contact />
       </main>
       <WorkInProgress
