@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { HAZE, createOcean, createSky } from './environment';
-import { RAIL_TOP, RAIL_Z, createPier, createShore } from './structures';
-import { PHOTO_OFFSET_Y, PHOTO_SIZE, createGulls, createMotes, createPrint } from './memory';
+import { HAZE, createOcean, createSky } from '@/components/explore/scene/environment';
+import { RAIL_TOP, RAIL_Z, createPier, createShore } from '@/components/explore/scene/structures';
+import { PHOTO_OFFSET_Y, PHOTO_SIZE, createGulls, createMotes, createPrint } from '@/components/explore/scene/memory';
 
 const INTRO_HOLD = 0.5;
 const INTRO_MOVE = 3.4;

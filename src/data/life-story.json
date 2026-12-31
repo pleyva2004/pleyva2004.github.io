@@ -1,0 +1,166 @@
+{
+  "intro": {
+    "title": "22 years",
+    "subtitle": "Come walk with me: this is how I kept finding the same thing in different places, math."
+  },
+  "chapters": [
+    {
+      "id": "before-the-first-equation",
+      "title": "Before the first equation",
+      "years": "2004",
+      "setting": null,
+      "beats": [
+        { "text": "My story starts in 2004. I'm 22 now.", "grounded": true },
+        { "text": "[To be written: where were you born, and where did you grow up?]", "grounded": false },
+        { "text": "[To be written: who was around you, and what did home sound like?]", "grounded": false }
+      ],
+      "equation": "t = 0",
+      "visual": "Baby or family photo"
+    },
+    {
+      "id": "taking-things-apart",
+      "title": "Taking things apart",
+      "years": "c. 2005–2014",
+      "setting": null,
+      "beats": [
+        { "text": "[To be written: what did you play with, build or break?]", "grounded": false },
+        { "text": "[To be written: what questions did you keep asking adults?]", "grounded": false }
+      ],
+      "equation": "1 + 1 = 2",
+      "visual": "A childhood object you still have"
+    },
+    {
+      "id": "the-first-time-math-clicked",
+      "title": "The first time math clicked",
+      "years": "TBD",
+      "setting": null,
+      "beats": [
+        { "text": "[To be written: a first memory of math that felt like yours]", "grounded": false },
+        { "text": "[To be written: the teacher, book, game or problem that did it, and why it stuck]", "grounded": false }
+      ],
+      "equation": "a^2 + b^2 = c^2",
+      "visual": "An old notebook page"
+    },
+    {
+      "id": "figuring-out-what-i-was-good-at",
+      "title": "Figuring out what I was good at",
+      "years": "c. 2018–2022",
+      "setting": "High school",
+      "beats": [
+        { "text": "[To be written: which school, and what did you care about then?]", "grounded": false },
+        { "text": "[To be written: the first thing you programmed]", "grounded": false },
+        { "text": "[To be written: a setback or turning point, and what it changed]", "grounded": false }
+      ],
+      "equation": "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+      "visual": "School photo, first computer"
+    },
+    {
+      "id": "statistics-meets-code",
+      "title": "Statistics meets code",
+      "years": "TBD – present",
+      "setting": "NJIT",
+      "beats": [
+        { "text": "I study Applied Statistics and Computer Science as an undergraduate, graduating May 2027.", "grounded": true },
+        { "text": "As a research assistant, I did data analysis and FinTech research.", "grounded": true },
+        { "text": "[To be written: why NJIT, and why statistics together with CS?]", "grounded": false }
+      ],
+      "equation": "P(A \\mid B) = \\frac{P(B \\mid A)\\,P(A)}{P(B)}",
+      "visual": "First day on campus"
+    },
+    {
+      "id": "half-a-million-records-a-day",
+      "title": "Half a million records a day",
+      "years": "May–Aug 2024",
+      "setting": "Caterpillar, Software Engineering Intern",
+      "beats": [
+        { "text": "I built a data pipeline taking in 500K+ records a day from Slack, Jira and Confluence.", "grounded": true },
+        { "text": "I fine-tuned BERT and GPT-3.5 to classify collaboration patterns at 89% accuracy.", "grounded": true },
+        { "text": "[To be written: what was your first internship like? What surprised you?]", "grounded": false }
+      ],
+      "equation": "\\text{accuracy} = \\frac{\\text{correct}}{\\text{total}} = 0.89",
+      "visual": "Badge or desk photo"
+    },
+    {
+      "id": "helping-someone-else-with-calculus",
+      "title": "Helping someone else with calculus",
+      "years": "Aug–Oct 2024",
+      "setting": "Radical AI; NJIT coursework",
+      "beats": [
+        { "text": "I built Rex, a web app that helped students raise Calculus and Pre-Calculus grades to upwards of 93%.", "grounded": true },
+        { "text": "I studied insurance charges (R² = 0.769), presented October 3, 2024. Smoking was the strongest predictor.", "grounded": true },
+        { "text": "[To be written: did a particular student or moment make this feel worth it?]", "grounded": false }
+      ],
+      "equation": "\\frac{d}{dx} x^n = n x^{n-1}",
+      "visual": "Rex screenshot, a residual plot"
+    },
+    {
+      "id": "down-the-quantum-rabbit-hole",
+      "title": "Down the quantum rabbit hole",
+      "years": "c. late 2024 – early 2025",
+      "setting": "Reading papers; hackathons at NYU and Princeton",
+      "beats": [
+        { "text": "From November 2024 to February 2025, I read about quantum learning and regression.", "grounded": true },
+        { "text": "I won 1st place at NYU with QuSotch: Quantum Monte Carlo, about 75% less computationally complex than classical.", "grounded": true },
+        { "text": "I won 1st place at a Princeton hackathon with Illume, a learning and research assistant.", "grounded": true },
+        { "text": "[To be written: who was on your team, and what was the night like?]", "grounded": false }
+      ],
+      "equation": "\\varepsilon = O\\!\\left(\\frac{1}{\\sqrt{N}}\\right)",
+      "visual": "Hackathon team photo or prize"
+    },
+    {
+      "id": "agents-at-apple",
+      "title": "Agents at Apple",
+      "years": "May–Aug 2025",
+      "setting": "Apple, AI/ML Product Engineering Intern",
+      "beats": [
+        { "text": "I architected multi-agent orchestration joining the Apple Foundation Model with MCP, using GraphRAG.", "grounded": true },
+        { "text": "I used Touch ID as a human check in an Apple Pay agentic payment flow.", "grounded": true },
+        { "text": "I presented the Agentic Shopping prototype to higher leadership.", "grounded": true },
+        { "text": "[To be written: what did you feel walking into that presentation?]", "grounded": false }
+      ],
+      "equation": "G = (V, E)",
+      "visual": "A photo you're allowed to share (check confidentiality)"
+    },
+    {
+      "id": "small-models-big-idea",
+      "title": "Small models, big idea",
+      "years": "Sep 2025 – present",
+      "setting": "Undergraduate Research and Innovation (URI) fellowship, NJIT",
+      "beats": [
+        { "text": "I'm training a 3B-parameter small language model for one-step reasoning and tool selection.", "grounded": true },
+        { "text": "I'm building datasets of mathematical proofs and logic puzzles. Now math is the training data.", "grounded": true },
+        { "text": "In October 2025, I dated a proposal for efficient on-device models for business workflows.", "grounded": true },
+        { "text": "[To be written: the moment you decided small models were your thing]", "grounded": false }
+      ],
+      "equation": "W' = W + BA",
+      "visual": "A proof from the dataset on the chalkboard"
+    },
+    {
+      "id": "building-what-i-wished-existed",
+      "title": "Building what I wished existed",
+      "years": "2026",
+      "setting": "Levrok Labs; NJIT",
+      "beats": [
+        { "text": "I founded Levrok Labs to bring private, agentic, resource-efficient AI to small and medium business owners.", "grounded": true },
+        { "text": "In November 2026, I completed a 499-run benchmark on routing sub-agents by model and effort.", "grounded": true },
+        { "text": "I'm taking an MS/PhD Deep Learning course and building custom optimization algorithms.", "grounded": true },
+        { "text": "[To be written: why small business owners? Is there a person behind that?]", "grounded": false }
+      ],
+      "equation": "\\text{cost per success} = \\frac{\\text{total cost}}{\\text{successes}}",
+      "visual": "Levrok Labs mark, the research poster"
+    },
+    {
+      "id": "golden-hour",
+      "title": "Golden hour",
+      "years": "now → May 2027",
+      "setting": "The pier",
+      "beats": [
+        { "text": "We're back at the opening photo. Now you know who's standing there.", "grounded": true },
+        { "text": "I graduate in May 2027.", "grounded": true },
+        { "text": "[To be written: what are you looking toward?]", "grounded": false }
+      ],
+      "equation": null,
+      "visual": "The pier photo, with each chapter's chalk equations fading in across the sky, ending on: \"AI is the great equalizer. Build what you wish existed.\""
+    }
+  ]
+}

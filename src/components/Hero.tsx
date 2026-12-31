@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import Image from 'next/image';
+import Link from 'next/link';
 import AiModeGlow from './AiModeGlow';
 import AiModePanel, { type HeroFrame } from './AiModePanel';
 import Magnetic from './Magnetic';
@@ -68,15 +69,29 @@ const Hero: React.FC = () => {
           animate={{ opacity: 1, y: 0 }}
           transition={reduceMotion ? { duration: 0 } : { duration: 0.6, delay: 0.3 }}
         >
-          <Image
-            src="/pablo_leyva_casual.JPG"
-            alt="Pablo Leyva"
-            width={144}
-            height={144}
-            priority
+          <Link
+            href="/explore"
+            prefetch
+            aria-label="Explore Pablo's story"
             aria-hidden={aiMode}
-            className={`h-11 w-11 sm:h-[72px] sm:w-[72px] shrink-0 rounded-full border-2 border-white/10 object-cover transition-opacity duration-300 motion-reduce:transition-none ${aiMode ? 'opacity-0' : 'opacity-100'}`}
-          />
+            tabIndex={aiMode ? -1 : undefined}
+            className={`group relative shrink-0 rounded-full ring-white/40 transition duration-300 hover:scale-105 hover:ring-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-95 motion-reduce:transition-none ${aiMode ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
+          >
+            <Image
+              src="/pablo_leyva_casual.JPG"
+              alt=""
+              width={144}
+              height={144}
+              priority
+              className="h-11 w-11 sm:h-[72px] sm:w-[72px] rounded-full border-2 border-white/10 object-cover"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-white/10 bg-black/80 px-2 py-1 text-xs text-white/80 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 md:block"
+            >
+              My story
+            </span>
+          </Link>
 
           {/* Fixed-size slot so the row holds still while the toggle is swapped for the chat */}
           <div className="h-11 w-56 shrink-0 sm:h-12 sm:w-60">

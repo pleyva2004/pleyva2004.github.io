@@ -4,13 +4,12 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { HAZE, SUN_DIR, createOcean, createSky } from '../memory-stylized/environment';
-import { RAIL_TOP, RAIL_Z, createPier, createShore } from '../memory-stylized/structures';
-import { createGulls, createMotes } from '../memory-stylized/memory';
-import { createContactShadow, disposeObject, downscaleTextures, normalizeFigure } from './figure';
+import { HAZE, SUN_DIR, createOcean, createSky } from '@/components/explore/scene/environment';
+import { RAIL_Z, createPier, createShore } from '@/components/explore/scene/structures';
+import { createGulls, createMotes } from '@/components/explore/scene/memory';
+import { createContactShadow, disposeObject, downscaleTextures, normalizeFigure } from '@/components/explore/scene/figure';
+import { FLOOR_Y, createFloor } from '@/components/explore/scene/floor';
 
-// B's deck sits 1.35 below the rail, chest-high on a 1.75 m figure. A raised floor puts the rail at his elbow.
-const FLOOR_Y = RAIL_TOP - 1.1;
 const FIGURE_X = 0.15;
 const FIGURE_Z = RAIL_Z + 0.38;
 // Turned slightly, the left shoulder back toward the rail, as in the photo.
@@ -24,26 +23,6 @@ const PITCH = 0.2;
 const PHOTO_HEIGHT = 1.86;
 const PHOTO_CENTER = 1.43;
 const LOOK_HEIGHT = 1.05;
-
-/** B's deck again, raised, sharing B's wood material. */
-function createFloor(pier: THREE.Group): THREE.Group {
-  const floor = new THREE.Group();
-  let wood: THREE.MeshLambertMaterial | undefined;
-  pier.traverse((object) => {
-    if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshLambertMaterial && object.material.map) {
-      wood = object.material;
-    }
-  });
-  const material = wood ? wood.clone() : new THREE.MeshLambertMaterial();
-  material.color.set('#b89d84');
-  const geometry = new THREE.BoxGeometry(24, 0.12, 0.37);
-  for (let i = 0; i < 12; i++) {
-    const plank = new THREE.Mesh(geometry, material);
-    plank.position.set(0, FLOOR_Y - 0.06, RAIL_Z + 0.2 + i * 0.4);
-    floor.add(plank);
-  }
-  return floor;
-}
 
 export default function MemoryScene() {
   const hostRef = useRef<HTMLDivElement>(null);
