@@ -1,6 +1,6 @@
 // Imperative board: React never re-renders while chalk is moving.
 import { layoutCenterpiece } from './centerpiece';
-import { createChalk, type Point } from './chalk';
+import { createChalk, type ChalkStick, type Point } from './chalk';
 import { createEraser } from './eraser';
 import type { ChalkEquation } from './equations.generated';
 import { placeRound, type Spot } from './placement';
@@ -30,14 +30,29 @@ const BETWEEN_MS = 600;
 
 const HOP_MIN_MS = 60;
 const HOP_MAX_MS = 140;
-const SWING_MIN_MS = 350;
-const SWING_MAX_MS = 500;
+const SWING_MIN_MS = 150;
+const SWING_MAX_MS = 220;
 const LIFT_MS = 120;
-const LINE_PAUSE_MS = 200;
-const CIRCLE_MS = 1500;
+const LINE_PAUSE_MS = 80;
+const CIRCLE_MS = 1000;
 const CIRCLE_JUMP_PX = 120;
 // Hops are taken out of the drawing time, down to this share, to hold the pacing.
 const MIN_DRAW_SHARE = 0.6;
+
+// The quote is written briskly. These are scheduled drawing times per line: each glyph also
+// costs about a frame to hand over, so a line takes roughly 0.4s longer on screen.
+const QUOTE_RATE = 0.28;
+const QUOTE_MIN_MS = 600;
+const QUOTE_MAX_MS = 750;
+const QUOTE_SNAP_EM = 0.9; // A shorter hop is over too soon to see, so the chalk just moves.
+const QUOTE_HOP_MAX_MS = 50;
+const QUOTE_JUMP_PX = 90;
+
+// Equations of a round are written together, deliberately out of step.
+const APPEAR_MS = 200;
+const START_SPREAD_MS = 350;
+const SPEED_SPREAD = 0.15;
+const CHALK_FADE_MS = 200;
 
 type Layout = {
   padding: number; // Around the centerpiece.
@@ -147,6 +162,8 @@ export function createChalkboard(
   let paused = document.hidden;
   const chalk = createChalk(board);
   chalk.setPaused(paused);
+  // Writes the quote and rests beside it; the equations get sticks of their own.
+  let quoteChalk: ChalkStick | null = null;
 
   // Every timed thing, pauses included, is an Animation, so pause/cancel covers all of it.
   function animate(el: Element, keyframes: Keyframe[] | null, options: KeyframeAnimationOptions) {
@@ -310,7 +327,7 @@ export function createChalkboard(
     circle = null;
   }
 
-  async function drawCircle() {
+  async function drawCircle(stick: ChalkStick) {
     if (!circle) return;
     const { path } = circle;
     // Copied out: an SVGPoint's x and y are prototype getters, so spreading one loses them.
@@ -318,25 +335,25 @@ export function createChalkboard(
       const { x, y } = path.getPointAtLength(path.getTotalLength() * progress);
       return { x, y };
     };
-    const distance = chalk.tip ? distanceBetween(chalk.tip, at(0)) : 0;
+    const distance = stick.tip ? distanceBetween(stick.tip, at(0)) : 0;
     const travel = animate(board, null, {
-      duration: Math.min(SWING_MAX_MS, SWING_MIN_MS + distance * 0.25),
+      duration: Math.min(SWING_MAX_MS, SWING_MIN_MS + distance * 0.15),
       easing: 'ease-in-out',
     });
-    chalk.travel(travel.animation, () => at(0), Math.min(70, distance * 0.2));
+    stick.travel(travel.animation, () => at(0), Math.min(70, distance * 0.2));
     await travel.done;
-    chalk.finish();
+    stick.finish();
     path.style.opacity = String(REST_OPACITY);
     path.style.strokeDasharray = '1 2';
     const stroke = animate(path, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
       duration: CIRCLE_MS,
       easing: 'cubic-bezier(0.4, 0.1, 0.5, 0.9)',
     });
-    chalk.draw(stroke.animation, at, CIRCLE_JUMP_PX);
+    stick.draw(stroke.animation, at, CIRCLE_JUMP_PX);
     await stroke.done;
-    chalk.finish();
+    stick.finish();
     path.style.strokeDasharray = '';
-    chalk.lift(animate(board, null, { duration: LIFT_MS }).animation);
+    stick.lift(animate(board, null, { duration: LIFT_MS }).animation);
   }
 
   function removeItem(item: Item) {
@@ -344,7 +361,8 @@ export function createChalkboard(
     items.delete(item);
   }
 
-  async function write(item: Item) {
+  // Hides the item's glyphs and works out how to stroke them. The item must be on the board.
+  function prepareStrokes(item: Item) {
     // MathJax emits empty paths (e.g. for spaces): they draw nothing, and getPointAtLength throws on them.
     const glyphs = Array.from(item.svg.querySelectorAll<SVGGeometryElement>('path, rect')).filter(
       (glyph) =>
@@ -357,32 +375,58 @@ export function createChalkboard(
       const base = Math.min(MAX_GLYPH_MS, Math.max(MIN_GLYPH_MS, length * MS_PER_UNIT));
       return { glyph, length, ms: base * (1 + random(JITTER)) };
     });
+    return strokes.map((stroke) => ({ ...stroke, at: tracer(item, stroke.glyph, stroke.length) }));
+  }
+
+  type Strokes = ReturnType<typeof prepareStrokes>;
+
+  // How much to stretch each glyph's natural time for an equation written at the usual pace.
+  function equationScale(strokes: Strokes): number {
     const total = strokes.reduce((sum, stroke) => sum + stroke.ms, 0);
     const pace =
       Math.min(MAX_EQUATION_MS, Math.max(MIN_EQUATION_MS, total)) / Math.max(total, 1);
-
-    const traced = strokes.map((stroke) => ({ ...stroke, at: tracer(item, stroke.glyph, stroke.length) }));
     const drawing = total * Math.min(pace, 1.8);
-    const hopping = traced
+    const hopping = strokes
       .slice(1)
-      .reduce((sum, { at }, i) => sum + hopMs(distanceBetween(traced[i].at(1), at(0))), 0);
+      .reduce((sum, { at }, i) => sum + hopMs(distanceBetween(strokes[i].at(1), at(0))), 0);
     const share = Math.max(MIN_DRAW_SHARE, 1 - hopping / Math.max(drawing, 1));
+    return Math.min(pace, 1.8) * share;
+  }
 
-    for (const [index, { glyph, length, ms, at }] of traced.entries()) {
-      const duration = ms * Math.min(pace, 1.8) * share;
+  function quoteScale(strokes: Strokes): number {
+    const total = strokes.reduce((sum, stroke) => sum + stroke.ms, 0);
+    const target = Math.min(QUOTE_MAX_MS, Math.max(QUOTE_MIN_MS, total * QUOTE_RATE));
+    return target / Math.max(total, 1);
+  }
+
+  async function write(
+    strokes: Strokes,
+    stick: ChalkStick,
+    { brisk = false, speed = 1 }: { brisk?: boolean; speed?: number } = {},
+  ) {
+    const scale = (brisk ? quoteScale(strokes) : equationScale(strokes)) / speed;
+    const snapPx = brisk && layout ? layout.textPx * QUOTE_SNAP_EM : 0;
+
+    for (const [index, { glyph, length, ms, at }] of strokes.entries()) {
+      const duration = ms * scale;
       const start = () => at(0);
-      const distance = chalk.tip ? distanceBetween(chalk.tip, start()) : 0;
-      // The first glyph is reached from another equation, along an arc.
-      const swing = index === 0 && distance > 0;
-      const travel = animate(board, null, {
-        duration: swing
-          ? Math.min(SWING_MAX_MS, SWING_MIN_MS + distance * 0.25)
-          : hopMs(distance),
-        easing: 'ease-in-out',
-      });
-      chalk.travel(travel.animation, start, swing ? Math.min(70, distance * 0.2) : 0);
-      await travel.done;
-      chalk.finish();
+      const distance = stick.tip ? distanceBetween(stick.tip, start()) : 0;
+      // The quote's next line is reached along an arc.
+      const swing = brisk && index === 0 && distance > 0;
+      if (!brisk || swing || distance > snapPx) {
+        const travel = animate(board, null, {
+          duration: swing
+            ? Math.min(SWING_MAX_MS, SWING_MIN_MS + distance * 0.15)
+            : brisk
+              ? Math.min(QUOTE_HOP_MAX_MS, 16 + distance * 0.4)
+              : hopMs(distance) / speed,
+          easing: 'ease-in-out',
+        });
+        stick.travel(travel.animation, start, swing ? Math.min(70, distance * 0.2) : 0);
+        await travel.done;
+        stick.finish();
+      }
+      const jump = brisk ? QUOTE_JUMP_PX : undefined;
       glyph.style.opacity = '';
       if (glyph instanceof SVGRectElement) {
         glyph.style.transformBox = 'fill-box';
@@ -391,9 +435,9 @@ export function createChalkboard(
           duration,
           easing: 'ease-out',
         });
-        chalk.draw(grow.animation, at);
+        stick.draw(grow.animation, at, jump);
         await grow.done;
-        chalk.finish();
+        stick.finish();
         continue;
       }
       glyph.style.fillOpacity = '0';
@@ -403,9 +447,9 @@ export function createChalkboard(
         duration,
         easing: 'ease-in-out',
       });
-      chalk.draw(stroke.animation, at);
+      stick.draw(stroke.animation, at, jump);
       await stroke.done;
-      chalk.finish();
+      stick.finish();
       glyph.style.strokeDasharray = '';
       glyph.style.fillOpacity = '';
       glyph.style.strokeWidth = String(REST_STROKE);
@@ -420,18 +464,52 @@ export function createChalkboard(
       );
     }
     // Not awaited: it comes to rest while the board moves on.
-    chalk.lift(animate(board, null, { duration: LIFT_MS }).animation);
+    stick.lift(animate(board, null, { duration: LIFT_MS }).animation);
+  }
+
+  function fadeOutChalk(stick: ChalkStick) {
+    if (stick.element.style.opacity === '0') return Promise.resolve();
+    stick.element.style.opacity = '0';
+    return run(stick.element, [{ opacity: 1 }, { opacity: 0 }], { duration: CHALK_FADE_MS });
+  }
+
+  function fadeInChalk(stick: ChalkStick) {
+    stick.element.style.opacity = '';
+    return run(stick.element, [{ opacity: 0 }, { opacity: 1 }], { duration: CHALK_FADE_MS });
+  }
+
+  // One equation of a round, with its own stick from appearing to fading away.
+  async function writeEquation(item: Item) {
+    mount(item);
+    // Hidden before anything yields, so nothing flashes.
+    const strokes = prepareStrokes(item);
+    if (!strokes.length) return;
+    const stick = chalk.addStick();
+    stick.place(strokes[0].at(0));
+    await run(
+      stick.face,
+      [
+        { opacity: 0, transform: 'scale(1.35)' },
+        { opacity: 1, transform: 'scale(1)' },
+      ],
+      { duration: APPEAR_MS, easing: 'ease-out' },
+    );
+    await sleep(Math.random() * START_SPREAD_MS);
+    await write(strokes, stick, { speed: 1 + random(SPEED_SPREAD) });
+    // Not awaited: the hold is counted from the last stroke, not from the last fade.
+    fadeOutChalk(stick).then(stick.remove, () => {});
   }
 
   async function writeCenterpiece() {
     await sleep(BETWEEN_MS / 2);
+    const stick = (quoteChalk = chalk.addStick());
     for (const line of quote) {
-      // write() hides the glyphs before it first yields, so nothing flashes.
+      // The glyphs are hidden before anything yields, so nothing flashes.
       line.el.style.visibility = '';
-      await write(line);
+      await write(prepareStrokes(line), stick, { brisk: true });
       await sleep(LINE_PAUSE_MS);
     }
-    await drawCircle();
+    await drawCircle(stick);
     introDone = true;
   }
 
@@ -442,16 +520,15 @@ export function createChalkboard(
     let picked = pickIndices([]);
     while (current === generation) {
       const { indices, round } = prepareRound(picked);
-      for (const [i, item] of round.entries()) {
-        if (i) await sleep(BETWEEN_MS);
-        mount(item);
-        await write(item);
-      }
+      // Not awaited: the quote's chalk leaves as the others arrive.
+      if (quoteChalk) fadeOutChalk(quoteChalk).catch(() => {});
+      await Promise.all(round.map(writeEquation));
       await sleep(holdMs - pickAheadMs);
       picked = pickIndices(indices);
       board.dataset.nextEquationIndices = picked.join(',');
       await sleep(pickAheadMs);
       await eraser.erase(round, removeItem);
+      if (quoteChalk) await fadeInChalk(quoteChalk);
     }
   }
 
@@ -462,6 +539,7 @@ export function createChalkboard(
     animations.clear();
     items.forEach(removeItem);
     chalk.reset();
+    quoteChalk = null;
     eraser.reset();
     placedFor = null;
     board.dataset.equationIndices = '';

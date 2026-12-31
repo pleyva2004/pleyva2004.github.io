@@ -15,7 +15,6 @@ const WOBBLE_DEG = 4;
 
 const APPEAR_MS = 280;
 const LEAVE_MS = 320;
-const CHALK_FADE_MS = 220;
 
 const SMEAR_PAD = 6; // Less than the gap kept around the circled quote.
 const STREAKS = 9;
@@ -347,9 +346,6 @@ export function createEraser(
       block.style.width = `${size.width}px`;
       block.style.height = `${size.height}px`;
 
-      chalk.stick.style.opacity = '0';
-      await run(chalk.stick, [{ opacity: 1 }, { opacity: 0 }], { duration: CHALK_FADE_MS });
-
       let last: Pose | null = null;
       for (const target of targets) {
         const { width, height } = boxOf(target);
@@ -385,9 +381,6 @@ export function createEraser(
       );
       block.style.display = 'none';
       face.style.opacity = '';
-
-      chalk.stick.style.opacity = '';
-      await run(chalk.stick, [{ opacity: 0 }, { opacity: 1 }], { duration: CHALK_FADE_MS });
     },
 
     // Animations are cancelled by the caller; this clears what they left behind.

@@ -1,4 +1,5 @@
-// The chalk stick and its dust, driven imperatively in board CSS pixels.
+// The chalk sticks and their dust, driven imperatively in board CSS pixels.
+// Any number of sticks share one dust canvas and one animation frame loop.
 
 export type Point = { x: number; y: number };
 
@@ -7,8 +8,8 @@ const LIFT_PX = 2.5; // Per axis, up and to the right: about 3.5px off the line.
 const JUMP_PX = 30; // A larger step in one frame is a new subpath, not a stroke.
 
 const SMALL_BOARD = 640;
-const MAX_PARTICLES = 320;
-const MAX_PARTICLES_SMALL = 140;
+const MAX_PARTICLES = 450;
+const MAX_PARTICLES_SMALL = 200;
 const DRIFT_SHARE = 0.2; // Of the eraser's dust: hangs in the air and falls slowly.
 const SPECK_SHARE = 0.2;
 const SPECK_MS = 3000;
@@ -41,10 +42,35 @@ type Follower = {
   at: (progress: number) => Point & { lift: number };
 };
 
+export type ChalkStick = {
+  /** The contact point, before the lift offset. Null until the chalk first appears. */
+  readonly tip: Point | null;
+  /** Positioned by the loop; safe to fade. */
+  element: HTMLDivElement;
+  /** The drawing inside `element`; safe to transform. */
+  face: SVGSVGElement;
+  /** Shows the stick lifted just off `point`. */
+  place: (point: Point) => void;
+  /** Lifted move to `to`; `arc` bows the path upwards by that many pixels. */
+  travel: (animation: Animation, to: () => Point, arc?: number) => void;
+  /**
+   * Touches down at pointAt(0) with a puff, then stays on the point being stroked.
+   * Pass a larger `jump` for strokes that move fast enough to look like a new subpath.
+   */
+  draw: (animation: Animation, pointAt: (progress: number) => Point, jump?: number) => void;
+  lift: (animation: Animation) => void;
+  /** Call when an awaited animation ends, which can be before the frame that would show it. */
+  finish: () => void;
+  remove: () => void;
+};
+
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-function createStick(): HTMLDivElement {
+const progressOf = (animation: Animation) =>
+  animation.playState === 'finished' ? 1 : (animation.effect?.getComputedTiming().progress ?? 0);
+
+function createStickElement(): HTMLDivElement {
   const id = `chalk-${Math.random().toString(36).slice(2, 8)}`;
   const stick = document.createElement('div');
   stick.setAttribute('aria-hidden', 'true');
@@ -61,7 +87,7 @@ function createStick(): HTMLDivElement {
     willChange: 'transform',
   });
   stick.innerHTML =
-    `<svg width="100%" height="100%" viewBox="0 0 9 46" preserveAspectRatio="none" style="display:block;overflow:visible">` +
+    `<svg width="100%" height="100%" viewBox="0 0 9 46" preserveAspectRatio="none" style="display:block;overflow:visible;transform-origin:50% 100%">` +
     `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0">` +
     `<stop offset="0" stop-color="#c4c1b6"/><stop offset=".35" stop-color="#f2f0e8"/>` +
     `<stop offset=".55" stop-color="#fffdf6"/><stop offset="1" stop-color="#cfccc1"/>` +
@@ -87,39 +113,19 @@ export function createChalk(board: HTMLElement) {
     pointerEvents: 'none',
   });
   const context = canvas.getContext('2d');
-  const stick = createStick();
-  board.append(canvas, stick);
+  board.append(canvas);
 
   let width = 0;
   let height = 0;
   let stickW = 9;
   let stickH = 46;
-  // The contact point, before the lift offset. Null until the chalk first appears.
-  let tip: Point | null = null;
-  let lift = 1;
-  let follower: Follower | null = null;
   let sweeper: Sweeper | null = null;
   let particles: Particle[] = [];
-  let travelled = 0;
-  let spacing = 3;
   let paused = false;
   let frame = 0;
   let last = 0;
 
   const small = () => width < SMALL_BOARD;
-
-  function position(wobble = 0) {
-    if (!tip) return;
-    let x = tip.x + LIFT_PX * lift;
-    let y = tip.y - LIFT_PX * lift;
-    // Off the line, keep the whole stick on the board; on it, the tip stays exact.
-    const rad = (TILT_DEG * Math.PI) / 180;
-    x += (Math.min(x, width - stickH * Math.sin(rad) - stickW) - x) * lift;
-    y += (Math.max(y, stickH * Math.cos(rad) + stickW / 2) - y) * lift;
-    x = clamp(x, 0, width);
-    y = clamp(y, 0, height);
-    stick.style.transform = `translate(${x - stickW / 2}px, ${y - stickH}px) rotate(${TILT_DEG + wobble}deg)`;
-  }
 
   function add(particle: Particle) {
     if (particles.length >= (small() ? MAX_PARTICLES_SMALL : MAX_PARTICLES)) particles.shift();
@@ -157,25 +163,146 @@ export function createChalk(board: HTMLElement) {
     });
   }
 
-  // Applies the follower's current progress; drawing sheds dust along the way.
-  function step(progress: number) {
-    if (!follower) return;
-    const next = follower.at(progress);
-    const previous = tip;
-    tip = { x: next.x, y: next.y };
-    lift = next.lift;
-    if (!follower.drawing || !previous) return;
-    const distance = Math.hypot(tip.x - previous.x, tip.y - previous.y);
-    if (distance > (follower.jump ?? JUMP_PX)) return;
-    travelled += distance;
-    while (travelled >= spacing) {
-      travelled -= spacing;
-      // Spread along the segment so fast strokes don't leave clumps.
-      const back = distance ? Math.min(1, travelled / distance) : 0;
-      emit({ x: tip.x - (tip.x - previous.x) * back, y: tip.y - (tip.y - previous.y) * back });
-      spacing = between(2, 4);
+  function createStick() {
+    const element = createStickElement();
+    const face = element.firstElementChild as SVGSVGElement;
+    let tip: Point | null = null;
+    let lift = 1;
+    let follower: Follower | null = null;
+    let travelled = 0;
+    let spacing = 3;
+    // Keeps sticks that draw together from shaking in step.
+    const phase = between(0, 1000);
+
+    function position(wobble = 0) {
+      if (!tip) return;
+      let x = tip.x + LIFT_PX * lift;
+      let y = tip.y - LIFT_PX * lift;
+      // Off the line, keep the whole stick on the board; on it, the tip stays exact.
+      const rad = (TILT_DEG * Math.PI) / 180;
+      x += (Math.min(x, width - stickH * Math.sin(rad) - stickW) - x) * lift;
+      y += (Math.max(y, stickH * Math.cos(rad) + stickW / 2) - y) * lift;
+      x = clamp(x, 0, width);
+      y = clamp(y, 0, height);
+      element.style.transform = `translate(${x - stickW / 2}px, ${y - stickH}px) rotate(${TILT_DEG + wobble}deg)`;
     }
+
+    // Applies the follower's current progress; drawing sheds dust along the way.
+    function step(progress: number) {
+      if (!follower) return;
+      const next = follower.at(progress);
+      const previous = tip;
+      tip = { x: next.x, y: next.y };
+      lift = next.lift;
+      if (!follower.drawing || !previous) return;
+      const distance = Math.hypot(tip.x - previous.x, tip.y - previous.y);
+      if (distance > (follower.jump ?? JUMP_PX)) return;
+      travelled += distance;
+      while (travelled >= spacing) {
+        travelled -= spacing;
+        // Spread along the segment so fast strokes don't leave clumps.
+        const back = distance ? Math.min(1, travelled / distance) : 0;
+        emit({ x: tip.x - (tip.x - previous.x) * back, y: tip.y - (tip.y - previous.y) * back });
+        spacing = between(2, 4);
+      }
+    }
+
+    function follow(next: Follower) {
+      follower = next;
+      element.style.display = 'block';
+      position();
+      kick();
+    }
+
+    const handle: ChalkStick = {
+      get tip() {
+        return tip;
+      },
+      element,
+      face,
+
+      place(point) {
+        tip = point;
+        lift = 1;
+        follower = null;
+        element.style.display = 'block';
+        position();
+      },
+
+      travel(animation, to, arc = 0) {
+        const target = to();
+        const from = tip ?? target;
+        const startLift = lift;
+        tip = from;
+        follow({
+          animation,
+          drawing: false,
+          at: (t) => {
+            const end = to();
+            const bow = 4 * t * (1 - t) * arc;
+            return {
+              x: from.x + (end.x - from.x) * t,
+              y: Math.max(0, from.y + (end.y - from.y) * t - bow),
+              lift: Math.min(1, Math.max(startLift, t * 3), (1 - t) * 3),
+            };
+          },
+        });
+      },
+
+      draw(animation, pointAt, jump) {
+        tip = pointAt(0);
+        lift = 0;
+        for (let i = Math.round(between(6, 12)); i > 0; i--) emit(tip);
+        follow({ animation, drawing: true, jump, at: (t) => ({ ...pointAt(t), lift: 0 }) });
+      },
+
+      lift(animation) {
+        if (!tip) return;
+        const at = tip;
+        const startLift = lift;
+        follow({ animation, drawing: false, at: (t) => ({ ...at, lift: startLift + (1 - startLift) * t }) });
+      },
+
+      finish() {
+        step(1);
+        follower = null;
+        position();
+        kick();
+      },
+
+      remove() {
+        follower = null;
+        element.remove();
+        sticks.delete(stick);
+      },
+    };
+
+    const stick = {
+      handle,
+      busy: () => follower !== null,
+      resize() {
+        element.style.width = `${stickW}px`;
+        element.style.height = `${stickH}px`;
+        position();
+      },
+      tick(now: number) {
+        if (!follower) return;
+        const { animation, drawing } = follower;
+        const finished = animation.playState === 'finished';
+        step(progressOf(animation));
+        const time = now + phase;
+        const wobble = drawing ? Math.sin(time / 45) + Math.sin(time / 110) * 0.5 : 0;
+        if (finished) follower = null;
+        position(wobble);
+      },
+    };
+    return stick;
   }
+
+  const sticks = new Set<ReturnType<typeof createStick>>();
+
+  const active = () =>
+    sweeper !== null || particles.length > 0 || Array.from(sticks).some((stick) => stick.busy());
 
   function render(dt: number) {
     if (!context) return;
@@ -209,23 +336,15 @@ export function createChalk(board: HTMLElement) {
     frame = 0;
     const dt = last ? Math.min(50, now - last) : 16;
     last = now;
-    let wobble = 0;
-    if (follower) {
-      const { animation, drawing } = follower;
-      const finished = animation.playState === 'finished';
-      step(finished ? 1 : (animation.effect?.getComputedTiming().progress ?? 0));
-      if (drawing) wobble = Math.sin(now / 45) + Math.sin(now / 110) * 0.5;
-      if (finished) follower = null;
-      position(wobble);
-    }
+    sticks.forEach((stick) => stick.tick(now));
     if (sweeper) {
       const { animation, update } = sweeper;
       const finished = animation.playState === 'finished';
-      update(finished ? 1 : (animation.effect?.getComputedTiming().progress ?? 0));
+      update(progressOf(animation));
       if (finished) sweeper = null;
     }
     render(dt);
-    if (follower || sweeper || particles.length) kick();
+    if (active()) kick();
     else last = 0;
   }
 
@@ -239,19 +358,19 @@ export function createChalk(board: HTMLElement) {
     last = 0;
   }
 
-  function follow(next: Follower) {
-    follower = next;
-    stick.style.display = 'block';
-    position();
-    kick();
+  function removeSticks() {
+    sticks.forEach((stick) => stick.handle.remove());
   }
 
   return {
-    get tip() {
-      return tip;
+    /** A new stick, hidden until it is placed or first moved. */
+    addStick(): ChalkStick {
+      const stick = createStick();
+      sticks.add(stick);
+      stick.resize();
+      board.append(stick.handle.element);
+      return stick.handle;
     },
-
-    stick,
 
     // Calls `update` with the animation's progress on every frame.
     sweep(animation: Animation, update: (progress: number) => void) {
@@ -260,7 +379,7 @@ export function createChalk(board: HTMLElement) {
       kick();
     },
 
-    // Like finish(), for a sweep.
+    // Like a stick's finish(), for a sweep.
     finishSweep() {
       sweeper?.update(1);
       sweeper = null;
@@ -284,63 +403,16 @@ export function createChalk(board: HTMLElement) {
       });
     },
 
-    // Lifted move to `to`; `arc` bows the path upwards by that many pixels.
-    travel(animation: Animation, to: () => Point, arc = 0) {
-      const target = to();
-      const from = tip ?? target;
-      const startLift = lift;
-      tip = from;
-      follow({
-        animation,
-        drawing: false,
-        at: (t) => {
-          const end = to();
-          const bow = 4 * t * (1 - t) * arc;
-          return {
-            x: from.x + (end.x - from.x) * t,
-            y: Math.max(0, from.y + (end.y - from.y) * t - bow),
-            lift: Math.min(1, Math.max(startLift, t * 3), (1 - t) * 3),
-          };
-        },
-      });
-    },
-
-    // Touches down at pointAt(0) with a puff, then stays on the point being stroked.
-    // Pass a larger `jump` for a long unbroken stroke, which moves fast enough to look like one.
-    draw(animation: Animation, pointAt: (progress: number) => Point, jump?: number) {
-      tip = pointAt(0);
-      lift = 0;
-      for (let i = Math.round(between(6, 12)); i > 0; i--) emit(tip);
-      follow({ animation, drawing: true, jump, at: (t) => ({ ...pointAt(t), lift: 0 }) });
-    },
-
-    lift(animation: Animation) {
-      if (!tip) return;
-      const at = tip;
-      const startLift = lift;
-      follow({ animation, drawing: false, at: (t) => ({ ...at, lift: startLift + (1 - startLift) * t }) });
-    },
-
-    // Called when an awaited animation ends, which can be before the frame that would show it.
-    finish() {
-      step(1);
-      follower = null;
-      position();
-      kick();
-    },
-
     resize(nextWidth: number, nextHeight: number) {
       width = nextWidth;
       height = nextHeight;
       stickW = small() ? 7 : 9;
       stickH = small() ? 34 : 46;
-      stick.style.width = `${stickW}px`;
-      stick.style.height = `${stickH}px`;
       const ratio = window.devicePixelRatio || 1;
       canvas.width = Math.round(width * ratio);
       canvas.height = Math.round(height * ratio);
       context?.setTransform(ratio, 0, 0, ratio, 0, 0);
-      position();
+      sticks.forEach((stick) => stick.resize());
       // Resizing wiped the canvas.
       if (particles.length) kick();
     },
@@ -348,26 +420,22 @@ export function createChalk(board: HTMLElement) {
     setPaused(value: boolean) {
       paused = value;
       if (paused) stop();
-      else if (follower || sweeper || particles.length) kick();
+      else if (active()) kick();
     },
 
+    // Clears the board of dust and removes every stick.
     reset() {
       stop();
-      follower = null;
+      removeSticks();
       sweeper = null;
-      stick.style.opacity = '';
       particles = [];
-      tip = null;
-      lift = 1;
-      travelled = 0;
-      stick.style.display = 'none';
       context?.clearRect(0, 0, width, height);
     },
 
     destroy() {
       stop();
+      removeSticks();
       canvas.remove();
-      stick.remove();
     },
   };
 }
