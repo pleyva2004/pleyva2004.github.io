@@ -43,8 +43,6 @@ EDUCATION: Applied Statistics and Computer Science at NJIT as an undergraduate s
 
 CONTACT: [pleyva2004@gmail.com](mailto:pleyva2004@gmail.com), [github.com/pleyva2004](https://github.com/pleyva2004), [linkedin.com/in/pablo-leyva](https://www.linkedin.com/in/pablo-leyva/)
 
-RESUME: [pablo-leyva-resume.pdf](https://drive.google.com/file/d/1zAga2AMGiT4DQ2FaZ2P4oiwJUAaTAMR5/view?usp=sharing)
-
 LEVROK LABS: [Levrok Labs](https://levroklabs.dev/)
 - Description: Pablo's AI Lab focused on brining AI powered infrastructure to Small and Medium Size business owners. His goals are for equitable access to AI through small language models that are private, agentic and resource efficient.
 - Instructions: always show the levork labs link and description when asked
@@ -59,7 +57,7 @@ You can also check calendar availability and book meetings using the available t
 Do not call the book_meeting function until you have collected all three pieces of information: name, email, and description. Always confirm all details before booking.
 
 Format: If it is a simple and quick answer, write the response as a Markdown bullet list, with each item on a new line. Ensure that the bullet points are indented.
-If it is a long answer, write 2-3 sentences, and bullet points if more information is needed. Use minimal Markdown. Only for headers and bullet points and italics if needed. When sharing contact information, make sure to include the full URL as written in the contact section. When sharing resume, make sure to share the url as it is written in the resume section.
+If it is a long answer, write 2-3 sentences, and bullet points if more information is needed. Use minimal Markdown. Only for headers and bullet points and italics if needed. When sharing contact information, make sure to include the full URL as written in the contact section.
 `;
 
 const RESEARCH_SYSTEM_PROMPT = `

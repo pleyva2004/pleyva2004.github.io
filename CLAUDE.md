@@ -38,11 +38,10 @@ This is a Next.js 16 project with a modern React component structure using TypeS
    - Provides detailed sections for each paper including methodology, timeline, and references
 
 3. **Footer**:
-   - Four-column layout: Connect, Ventures, Deep Dive, Beyond the Resume
+   - Three-column layout: Connect, Ventures, Deep Dive
    - Connect section: GitHub, LinkedIn, Email links
    - Ventures section: Levrok Labs, Insights (blog)
    - Deep Dive section: Research page link
-   - Beyond the Resume: Resume PDF link, About Me placeholder
    - Location display (NYC • SF)
    - Back-to-top button (appears after 300px scroll)
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Github, Linkedin, Mail, ChevronUp, MapPin, FileText } from 'lucide-react';
+import { Github, Linkedin, Mail, ChevronUp, MapPin } from 'lucide-react';
 import Link from 'next/link';
 
 const Contact: React.FC = () => {
@@ -22,7 +22,7 @@ const Contact: React.FC = () => {
   return (
     <footer id="contact" className="py-16 px-6 bg-dark-card/50 border-t border-white/5 relative backdrop-blur-xl">
       <div className="max-w-6xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-12 md:gap-8 mb-12">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-12 md:gap-8 mb-12">
           {/* Left - Social Links */}
           <div className="space-y-4">
             <h3 className="text-white font-bold mb-4 font-display text-lg tracking-tight">Connect</h3>
@@ -94,22 +94,6 @@ const Contact: React.FC = () => {
               >
                 Research Dashboard
               </Link>
-            </div>
-          </div>
-
-          {/* Far Right - About Me */}
-          <div className="space-y-4">
-            <h3 className="text-white font-bold mb-4 font-display text-lg tracking-tight">Beyond the Resume</h3>
-            <div className="space-y-3">
-              <a
-                href="https://drive.google.com/file/d/1zAga2AMGiT4DQ2FaZ2P4oiwJUAaTAMR5/view?usp=sharing"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center text-gray-400 hover:text-white transition-colors group w-fit font-medium"
-              >
-                <FileText size={16} className="mr-2 group-hover:text-blue-400 transition-colors" />
-                <span>Resume</span>
-              </a>
             </div>
           </div>
         </div>
