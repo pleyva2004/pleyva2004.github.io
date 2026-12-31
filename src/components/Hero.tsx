@@ -54,9 +54,9 @@ const Hero: React.FC = () => {
   }, []);
 
   return (
-    // Top padding clears the fixed header, plus the nav pill below it on mobile
-    <section className="relative flex h-[100svh] min-h-[560px] flex-col overflow-hidden bg-black pt-36 md:pt-[77px]">
-      <div className="relative flex-1 min-h-0 md:mx-28">
+    // Top padding clears the fixed header
+    <section className="relative flex h-[100svh] min-h-[560px] flex-col overflow-hidden bg-black pt-[77px]">
+      <div className="relative flex-1 min-h-0">
         <Chalkboard className="absolute inset-0" />
       </div>
 

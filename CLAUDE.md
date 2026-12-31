@@ -17,8 +17,6 @@ This is a Next.js 16 project with a modern React component structure using TypeS
 ### Core Components:
 - **Chat Interface**: A real-time chat system using OpenAI's Realtime API with browser-based WebSocket connections
 - **Research Dashboard**: Displays research papers and reading list with filtering capabilities
-- **Timeline Component**: Shows professional timeline with experience details
-- **Sidebar Navigation**: Dual sidebar (desktop and mobile) for quick access to key sections
 - **Footer**: Multi-column footer with social links, ventures, research, and navigation
 
 ### Key Features:

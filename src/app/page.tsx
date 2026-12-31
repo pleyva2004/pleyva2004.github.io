@@ -3,27 +3,16 @@
 import React from 'react';
 import Link from 'next/link';
 import { researchPapers } from '@/constants/research/research-papers';
-import { useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
 import Header from '../components/Header';
 import Hero from '../components/Hero';
 import Contact from '../components/Contact';
-import Sidebar from '../components/Sidebar';
-import WorkInProgress from '../components/WorkInProgress';
-import ChatInterface from '../components/ChatInterface';
 
 export default function Home() {
-  const [isNetworkVisible, setIsNetworkVisible] = useState(false);
-  const [isChatVisible, setIsChatVisible] = useState(false);
 
   const featuredPaper = researchPapers.find((paper) => paper.id === 'subagent-routing-bench');
 
   return (
     <div className="min-h-screen bg-black text-foreground">
-      <Sidebar
-        onNetworkToggle={() => setIsNetworkVisible(true)}
-        onChatToggle={() => setIsChatVisible(true)}
-      />
       <Header />
       <main>
         <Hero />
@@ -50,17 +39,6 @@ export default function Home() {
         )}
         <Contact />
       </main>
-      <WorkInProgress
-        isVisible={isNetworkVisible}
-        onClose={() => setIsNetworkVisible(false)}
-      />
-      <AnimatePresence>
-        {isChatVisible && (
-          <ChatInterface
-            onClose={() => setIsChatVisible(false)}
-          />
-        )}
-      </AnimatePresence>
     </div>
   );
 }
