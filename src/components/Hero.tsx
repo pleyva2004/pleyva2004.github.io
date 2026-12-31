@@ -62,7 +62,10 @@ const Hero: React.FC = () => {
       </div>
 
       {/* Chalk ledge */}
-      <div className="border-t border-white/10 pt-3 sm:pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <div
+        // The docked chat overlaps this row, so its border would cut through the conversation
+        className={`border-t pt-3 sm:pt-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))] transition-colors duration-300 motion-reduce:transition-none ${aiMode ? 'border-transparent' : 'border-white/10'}`}
+      >
         <motion.div
           className="mx-auto flex max-w-4xl items-center justify-center gap-4 px-3 sm:gap-6 sm:px-6"
           initial={{ opacity: 0, y: 12 }}

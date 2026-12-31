@@ -18,10 +18,10 @@ interface AiModePanelProps {
   onClose: () => void;
 }
 
-const QUOTE_GAP = 24;
-const EDGE = 12;
-// Room for the chips, the input and a little conversation
-const MIN_HEIGHT = 200;
+// Small because the chat adds its own space: a faded strip above messages, a margin above chips
+const QUOTE_GAP = 8;
+// Room for the chips, the input, the bottom padding and a little conversation
+const MIN_HEIGHT = 220;
 
 export default function AiModePanel({ frame, quoteBottom, onClose }: AiModePanelProps) {
   const reduceMotion = useReducedMotion();
@@ -55,7 +55,7 @@ export default function AiModePanel({ frame, quoteBottom, onClose }: AiModePanel
 
   const preferredTop =
     frame.boardTop + (quoteBottom === null ? frame.boardHeight * 0.58 : quoteBottom + QUOTE_GAP);
-  const bottom = Math.min(frame.height - EDGE, keyboard ? keyboard.bottom - 8 : Infinity);
+  const bottom = Math.min(frame.height, keyboard ? keyboard.bottom - 8 : Infinity);
   const minTop = Math.max(frame.boardTop, keyboard ? keyboard.top + 8 : 0);
   const top = Math.max(minTop, Math.min(preferredTop, bottom - MIN_HEIGHT));
 
@@ -64,7 +64,7 @@ export default function AiModePanel({ frame, quoteBottom, onClose }: AiModePanel
       ref={anchorRef}
       role="region"
       aria-label="Ask about Pablo"
-      className={`pointer-events-none absolute inset-x-2 z-10 mx-auto max-w-xl ${keyboard ? '' : 'pb-[env(safe-area-inset-bottom)]'}`}
+      className={`pointer-events-none absolute inset-x-2 z-10 mx-auto max-w-xl ${keyboard ? '' : 'pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]'}`}
       style={{ top, height: Math.max(0, bottom - top) }}
       // Opacity only: a transform here would skew the shared-layout animation of the input
       initial={{ opacity: 1 }}

@@ -1,7 +1,7 @@
 // src/components/ChatInterface.tsx
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, Send, Mic, MessageSquare } from 'lucide-react';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -51,6 +51,25 @@ const markdownComponents: Components = {
   a: (props) => <a {...props} target="_blank" rel="noopener noreferrer" className="text-blue-500 underline" />,
 };
 
+const aiMarkdownComponents: Components = {
+  ...markdownComponents,
+  ul: (props) => <ul className="mb-2 list-outside list-disc space-y-1.5 pl-4 last:mb-0" {...props} />,
+  ol: (props) => <ol className="mb-2 list-outside list-decimal space-y-1.5 pl-5 last:mb-0" {...props} />,
+  li: (props) => <li className="pl-0.5 [&>p]:mb-0" {...props} />,
+  code: (props) => <code className="rounded bg-white/10 px-1 py-0.5 font-mono text-[13px]" {...props} />,
+  pre: (props) => <pre className="my-2 overflow-x-auto rounded bg-white/10 p-2 font-mono text-xs" {...props} />,
+  a: (props) => <a {...props} target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-2" />,
+};
+
+// Height of the fade at the top of the AI-mode log; matches its mask and top padding
+const LOG_FADE = 28;
+const REPLY_TIMEOUT_MS = 20000;
+// The static preview has no /api; on the real site a failure is just a hiccup.
+const unreachableReply = () =>
+  typeof window !== 'undefined' && window.location.hostname.endsWith('pabloleyva.io')
+    ? "I can't reach my brain right now. Try again in a moment."
+    : "I can't reach my brain from this preview — try [pabloleyva.io](https://pabloleyva.io).";
+
 const quickReplies = [
   'Tell me about Pablo\'s experience',
   'What skills does Pablo have?',
@@ -65,6 +84,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
   const isAiMode = variant === 'ai-mode';
   const reduceMotion = useReducedMotion();
   const logRef = useRef<HTMLDivElement>(null);
+  const spacerRef = useRef<HTMLDivElement>(null);
+  const turnRef = useRef<string | undefined>(undefined);
+  const followRef = useRef(true);
+  const scrollTargetRef = useRef(-1);
+  const [connectionFailed, setConnectionFailed] = useState(false);
   // ============ STATE ============
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -142,6 +166,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
 
       ws.onopen = () => {
         console.log("[Chat] WebSocket connected");
+        setConnectionFailed(false);
         // Always set to text mode settings for cloud text chat, override if voice is active
         const config = buildSessionConfig({ mode: chatMode === 'voice' ? 'voice' : 'text' });
         ws.send(JSON.stringify({
@@ -161,15 +186,19 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
 
       ws.onclose = () => {
         console.log("[Chat] WebSocket closed");
+        // Our own disconnect clears the ref first, so a match means the close was unexpected
+        if (wsRef.current === ws) setConnectionFailed(true);
         wsRef.current = null;
       };
 
       ws.onerror = (err) => {
         console.error("[Chat] WebSocket error:", err);
+        if (wsRef.current === ws) setConnectionFailed(true);
       };
 
     } catch (err) {
       console.error("[Chat] Connection failed:", err);
+      setConnectionFailed(true);
     }
   }, [chatMode]);
 
@@ -187,6 +216,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
       case 'response.output_audio_transcript.delta': {
         const delta = event.delta || '';
         if (currentResponseIdRef.current) {
+          // The reply after a tool call streams after an earlier response.done
+          if (isAiMode) setIsTyping(true);
           setMessages(prev => prev.map(msg =>
             msg.id === currentResponseIdRef.current
               ? { ...msg, text: msg.text + delta }
@@ -295,24 +326,82 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
 
   // ============ HELPER FUNCTIONS ============
   useEffect(() => {
-    // scrollIntoView would also scroll the hero and the page, so AI mode scrolls only its log
-    if (isAiMode) {
-      const log = logRef.current;
-      log?.scrollTo({ top: log.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' });
-      return;
-    }
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isAiMode, reduceMotion]);
+    if (!isAiMode) messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isAiMode]);
 
-  // Keep the latest message in view when the keyboard shrinks the log
+  // Puts the latest question at the top, then follows the reply until its first line gets there.
+  // scrollIntoView would also scroll the hero and the page, so only the log is scrolled.
+  const anchorLog = useCallback(() => {
+    const log = logRef.current;
+    const spacer = spacerRef.current;
+    const questions = log?.querySelectorAll<HTMLElement>('[data-sender="user"]');
+    const question = questions?.[questions.length - 1];
+    if (!log || !spacer || !question) return;
+
+    const questionTop = question.offsetTop - LOG_FADE;
+    // Room below a short reply so the question can still reach the top
+    spacer.style.height = `${Math.max(0, questionTop + log.clientHeight - spacer.offsetTop)}px`;
+
+    const isNewTurn = question.dataset.id !== turnRef.current;
+    if (isNewTurn) {
+      turnRef.current = question.dataset.id;
+      followRef.current = true;
+      scrollTargetRef.current = -1;
+    }
+    const reply = question.nextElementSibling as HTMLElement | null;
+    if (!followRef.current || !reply) return;
+
+    const replyEnd = reply.offsetTop + reply.offsetHeight - log.clientHeight;
+    const target = Math.max(0, Math.min(Math.max(questionTop, replyEnd), reply.offsetTop - LOG_FADE));
+    // An unchanged target must not interrupt the smooth scroll of a new turn
+    if (target === scrollTargetRef.current) return;
+    scrollTargetRef.current = target;
+    log.scrollTo({ top: target, behavior: isNewTurn && !reduceMotion ? 'smooth' : 'auto' });
+  }, [reduceMotion]);
+
+  useLayoutEffect(() => {
+    if (isAiMode) anchorLog();
+  }, [messages, isAiMode, anchorLog]);
+
+  // Re-anchor when the keyboard or the follow-up chips resize the log
   const hasConversation = messages.length > 1;
   useEffect(() => {
     const log = logRef.current;
     if (!log) return;
-    const observer = new ResizeObserver(() => { log.scrollTop = log.scrollHeight; });
+    let height = log.clientHeight;
+    const observer = new ResizeObserver(() => {
+      if (log.clientHeight === height) return;
+      height = log.clientHeight;
+      scrollTargetRef.current = -1;
+      anchorLog();
+    });
     observer.observe(log);
     return () => observer.disconnect();
-  }, [hasConversation]);
+  }, [hasConversation, anchorLog]);
+
+  // AI mode: end a reply that cannot arrive instead of leaving the dots up
+  const lastMessage = messages[messages.length - 1];
+  const awaitingReply = isAiMode && hasConversation && lastMessage.sender === 'bot'
+    && (lastMessage.text === '' || lastMessage.text === 'Connecting...');
+  const pendingId = awaitingReply ? lastMessage.id : null;
+  const usesCloud = chatBackend === 'openai' || chatMode === 'voice';
+  const offline = usesCloud && connectionFailed;
+
+  useEffect(() => {
+    if (!isAiMode) return;
+    // A local model can take much longer to produce its first token
+    const stalled = pendingId !== null && usesCloud;
+    if (!stalled && !(offline && isTyping)) return;
+
+    const timer = setTimeout(() => {
+      currentResponseIdRef.current = null;
+      if (pendingId) {
+        setMessages(prev => prev.map(msg => msg.id === pendingId ? { ...msg, text: unreachableReply() } : msg));
+      }
+      setIsTyping(false);
+    }, offline ? 0 : REPLY_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isAiMode, pendingId, isTyping, offline, usesCloud]);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -420,7 +509,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
       (error) => {
         console.error('[Chat] WebLLM error:', error);
         setMessages(prev => prev.map(msg =>
-          msg.id === botMsgId ? { ...msg, text: `Error: ${error.message}` } : msg
+          msg.id === botMsgId ? { ...msg, text: isAiMode ? unreachableReply() : `Error: ${error.message}` } : msg
         ));
         setIsTyping(false);
       }
@@ -463,7 +552,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
       console.error("Failed to send message:", err);
       setMessages(prev => prev.map(msg =>
         msg.id === botMsgId
-          ? { ...msg, text: "I'm currently disconnected. Please close and reopen the chat." }
+          ? { ...msg, text: isAiMode ? unreachableReply() : "I'm currently disconnected. Please close and reopen the chat." }
           : msg
       ));
       setIsTyping(false);
@@ -607,7 +696,23 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
   const currentModel = AVAILABLE_MODELS.find(m => m.id === currentModelId);
 
   if (isAiMode) {
-    const busy = isTyping || engineState.status === 'loading';
+    const busy = isTyping || awaitingReply || engineState.status === 'loading';
+    const asked = new Set(messages.filter(m => m.sender === 'user').map(m => m.text));
+    const followUps = suggestions.filter(s => !asked.has(s)).slice(0, 3);
+    const stopFollowing = () => { followRef.current = false; };
+    const chip = (suggestion: string, size: string, onPick: () => void) => (
+      <button
+        key={suggestion}
+        type="button"
+        // Holding focus in the input keeps the phone keyboard from closing
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={onPick}
+        className={`${size} shrink-0 whitespace-nowrap rounded-full border border-white/10 bg-black/60 font-display text-white/85 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white`}
+      >
+        {suggestion}
+      </button>
+    );
+    const chipRow = 'pointer-events-auto flex shrink-0 gap-2 overflow-x-auto [scrollbar-width:none] sm:justify-center [&::-webkit-scrollbar]:hidden';
     const roundButton = 'pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
     const send = () => { if (!busy) handleSendMessage(inputText); };
 
@@ -618,41 +723,59 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             ref={logRef}
             role="log"
             aria-live="polite"
-            className="pointer-events-auto min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-1"
+            // Any hands-on scrolling hands the view over to the visitor until their next question
+            onWheel={stopFollowing}
+            onTouchMove={stopFollowing}
+            onPointerDown={stopFollowing}
+            onKeyDown={stopFollowing}
+            className="pointer-events-auto relative min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-1 pt-7 [-webkit-mask-image:linear-gradient(to_bottom,transparent,#000_28px)] [mask-image:linear-gradient(to_bottom,transparent,#000_28px)]"
           >
-            {messages.slice(1).filter(m => m.text).map((message) => {
+            {messages.slice(1).filter(m => m.text || m.id === pendingId).map((message) => {
               const isUser = message.sender === 'user';
+              const thinking = message.id === pendingId;
               // The default brown reads as window chrome on the board; a chosen colour still applies
               const customColor = isUser && userColor !== 'brown';
               return (
                 <motion.div
                   key={message.id}
+                  data-id={message.id}
+                  data-sender={message.sender}
                   initial={{ opacity: 0, y: reduceMotion ? 0 : 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`min-w-0 max-w-[85%] break-words rounded-2xl border border-white/10 px-4 py-2.5 text-sm leading-relaxed text-white/90 ${isUser ? 'bg-white/15' : 'bg-white/5'}`}
+                    className={`min-w-0 break-words rounded-2xl border border-white/10 px-3.5 py-2.5 text-[15px] leading-[1.55] text-white/85 sm:px-4 ${isUser ? 'max-w-[85%] bg-white/10' : 'max-w-[min(92%,36rem)] bg-white/[0.04]'}`}
                     style={customColor ? { backgroundColor: userColor, color: getTextColor(userColor) } : undefined}
                   >
-                    <ReactMarkdown
-                      remarkPlugins={[remarkGfm, remarkMath]}
-                      rehypePlugins={[rehypeKatex]}
-                      components={markdownComponents}
-                    >
-                      {message.text}
-                    </ReactMarkdown>
+                    {thinking ? (
+                      <span className="flex h-[23px] items-center gap-1.5">
+                        <span className="sr-only">Typing</span>
+                        {[0, 1, 2].map((dot) => (
+                          <motion.span
+                            key={dot}
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 rounded-full bg-white/80 shadow-[0_0_4px_rgba(255,255,255,0.5)]"
+                            initial={{ opacity: reduceMotion ? 0.6 : 0.25 }}
+                            animate={{ opacity: reduceMotion ? 0.6 : [0.25, 1, 0.25] }}
+                            transition={reduceMotion ? { duration: 0 } : { duration: 1.2, repeat: Infinity, delay: dot * 0.2 }}
+                          />
+                        ))}
+                      </span>
+                    ) : (
+                      <ReactMarkdown
+                        remarkPlugins={[remarkGfm, remarkMath]}
+                        rehypePlugins={[rehypeKatex]}
+                        components={aiMarkdownComponents}
+                      >
+                        {message.text}
+                      </ReactMarkdown>
+                    )}
                   </div>
                 </motion.div>
               );
             })}
-            {isTyping && !messages[messages.length - 1].text && (
-              <div aria-label="Typing" className="flex space-x-1 px-4 py-2">
-                {[0, 0.1, 0.2].map((delay) => (
-                  <div key={delay} className="h-2 w-2 animate-bounce rounded-full bg-white/60 motion-reduce:animate-none" style={{ animationDelay: `${delay}s` }} />
-                ))}
-              </div>
-            )}
+            <div ref={spacerRef} aria-hidden="true" />
           </div>
         )}
 
@@ -676,24 +799,24 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.4, delay: reduceMotion ? 0 : 0.2 }}
-            className="pointer-events-auto flex shrink-0 gap-2 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap sm:justify-center sm:overflow-visible [&::-webkit-scrollbar]:hidden"
+            className={`${chipRow} mt-4 p-1 sm:flex-wrap sm:overflow-visible`}
           >
-            {suggestions.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                // Holding focus in the input keeps the phone keyboard from closing
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  textareaRef.current?.focus({ preventScroll: true });
-                  handleSendMessage(suggestion);
-                }}
-                className="min-h-11 shrink-0 whitespace-nowrap rounded-full border border-white/10 bg-black/60 px-4 text-sm font-display text-white/85 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
-              >
-                {suggestion}
-              </button>
-            ))}
+            {suggestions.map((suggestion) => chip(suggestion, 'min-h-11 px-4 text-sm', () => {
+              textareaRef.current?.focus({ preventScroll: true });
+              handleSendMessage(suggestion);
+            }))}
           </motion.div>
+        )}
+
+        {hasConversation && !busy && followUps.length > 0 && (
+          // mt-auto docks the row and the input even when the log is not filling the space
+          <div className={`${chipRow} mt-auto px-1`}>
+            {followUps.map((suggestion) => chip(suggestion, 'h-8 px-3 text-xs', () => {
+              // Don't raise the phone keyboard over the reply the visitor just asked for
+              if (window.matchMedia('(pointer: fine)').matches) textareaRef.current?.focus({ preventScroll: true });
+              handleSendMessage(suggestion);
+            }))}
+          </div>
         )}
 
         <div className="flex shrink-0 items-end gap-2">
