@@ -1,7 +1,7 @@
 // Imperative board: React never re-renders while chalk is moving.
 import { layoutCenterpiece } from './centerpiece';
 import { createChalk, type ChalkStick, type Point } from './chalk';
-import { createEraser } from './eraser';
+import { createEraser, SMEAR_FADE_ID } from './eraser';
 import type { ChalkEquation } from './equations.generated';
 import { placeRound, type Spot } from './placement';
 
@@ -54,6 +54,20 @@ const START_SPREAD_MS = 350;
 const SPEED_SPREAD = 0.15;
 const CHALK_FADE_MS = 200;
 
+// AI mode: the board is cleared below the quote and then left alone.
+const AI_WIPE_SPEED = 1.5;
+const FINISH_MS = 250; // For what was still unwritten above the quote.
+
+/** The circle's bounding box, in px from the board's top left. */
+export type QuoteBox = {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  boardWidth: number;
+  boardHeight: number;
+};
+
 type Layout = {
   padding: number; // Around the centerpiece.
   fontPx: number;
@@ -104,6 +118,15 @@ function roundTiming(): { holdMs: number; pickAheadMs: number } {
 const distanceBetween = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
 const hopMs = (distance: number) => Math.min(HOP_MAX_MS, HOP_MIN_MS + distance * 1.2);
 
+// MathJax emits empty paths (e.g. for spaces): they draw nothing, and getPointAtLength throws on them.
+const glyphsOf = (svg: SVGSVGElement) =>
+  Array.from(svg.querySelectorAll<SVGGeometryElement>('path, rect')).filter((glyph) =>
+    glyph instanceof SVGRectElement ? glyph.width.baseVal.value > 0 : glyph.getTotalLength() > 0,
+  );
+
+// The eraser masks what it wipes, so a mask means a wipe has at least started.
+const isWiped = (item: Item) => item.svg.querySelector('mask') !== null;
+
 // Maps a glyph's drawing progress to board pixels. Measured relative to the root svg and
 // combined with the item's own box, so it survives resizes and doesn't rely on
 // getScreenCTM including CSS transforms (WebKit has not always done so).
@@ -147,7 +170,8 @@ export function createChalkboard(
   board: HTMLElement,
   equations: ChalkEquation[],
   centerpiece: ChalkEquation[],
-): () => void {
+  { onQuoteLayout }: { onQuoteLayout?: (box: QuoteBox) => void } = {},
+): { setAiMode: (value: boolean) => void; destroy: () => void } {
   const animations = new Set<Animation>();
   const items = new Set<Item>();
   // The centerpiece is kept apart from `items`: it is never erased.
@@ -157,6 +181,9 @@ export function createChalkboard(
   // The board size the current round was placed for; null until there is a round.
   let placedFor: { width: number; height: number } | null = null;
   let introDone = false;
+  let aiMode = false;
+  let lastIndices: number[] = [];
+  let reportedBox = '';
   const phases: [number, number] = [Math.random() * 2 * Math.PI, Math.random() * 2 * Math.PI];
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let layout: Layout | null = null;
@@ -268,6 +295,7 @@ export function createChalkboard(
       return [{ index, item }];
     });
     const indices = placed.map(({ index }) => index);
+    lastIndices = indices;
     board.dataset.equationIndices = indices.join(',');
     board.dataset.nextEquationIndices = '';
     return { indices, round: placed.map(({ item }) => item) };
@@ -295,6 +323,29 @@ export function createChalkboard(
     circle.path.setAttribute('d', path);
     circle.path.style.strokeWidth = String(strokeWidth);
     circleSize = { halfWidth, halfHeight };
+    reportQuoteLayout();
+  }
+
+  function circleBox(): QuoteBox {
+    const boardWidth = board.clientWidth;
+    const boardHeight = board.clientHeight;
+    const { halfWidth, halfHeight } = circleSize;
+    return {
+      top: boardHeight / 2 - halfHeight,
+      bottom: boardHeight / 2 + halfHeight,
+      left: boardWidth / 2 - halfWidth,
+      right: boardWidth / 2 + halfWidth,
+      boardWidth,
+      boardHeight,
+    };
+  }
+
+  function reportQuoteLayout() {
+    const box = circleBox();
+    const key = Object.values(box).join();
+    if (key === reportedBox) return;
+    reportedBox = key;
+    onQuoteLayout?.(box);
   }
 
   function createCenterpiece() {
@@ -366,12 +417,7 @@ export function createChalkboard(
 
   // Hides the item's glyphs and works out how to stroke them. The item must be on the board.
   function prepareStrokes(item: Item) {
-    // MathJax emits empty paths (e.g. for spaces): they draw nothing, and getPointAtLength throws on them.
-    const glyphs = Array.from(item.svg.querySelectorAll<SVGGeometryElement>('path, rect')).filter(
-      (glyph) =>
-        glyph instanceof SVGRectElement ? glyph.width.baseVal.value > 0 : glyph.getTotalLength() > 0,
-    );
-    const strokes = glyphs.map((glyph) => {
+    const strokes = glyphsOf(item.svg).map((glyph) => {
       glyph.style.opacity = '0';
       const length =
         glyph instanceof SVGRectElement ? glyph.width.baseVal.value : glyph.getTotalLength();
@@ -517,10 +563,10 @@ export function createChalkboard(
   }
 
   // Write, hold, erase, forever. The hold is made of sleeps, so it pauses with everything else.
-  async function playRounds(current: number) {
-    await sleep(BETWEEN_MS);
+  async function playRounds(current: number, avoid: number[] = [], delayMs = BETWEEN_MS) {
+    if (delayMs) await sleep(delayMs);
     const { holdMs, pickAheadMs } = roundTiming();
-    let picked = pickIndices([]);
+    let picked = pickIndices(avoid);
     while (current === generation) {
       const { indices, round } = prepareRound(picked);
       // Not awaited: the quote's chalk leaves as the others arrive.
@@ -557,6 +603,106 @@ export function createChalkboard(
     });
   }
 
+  // Stops whatever is running, like cancel(), but leaves the board as it looks: the equations
+  // stay, the sticks lift and fade, and smears and dust finish on their own.
+  function interrupt(): () => boolean {
+    const current = ++generation;
+    animations.forEach((animation) => {
+      if (animation.id === SMEAR_FADE_ID) return;
+      animation.cancel();
+      animations.delete(animation);
+    });
+    eraser.halt();
+    for (const stick of chalk.halt()) {
+      if (stick.element.style.opacity !== '0') {
+        stick.lift(animate(board, null, { duration: LIFT_MS }).animation);
+      }
+      // The quote's stick is kept: it comes back between rounds.
+      const remove = stick === quoteChalk ? () => {} : stick.remove;
+      fadeOutChalk(stick).then(remove, () => {});
+    }
+    board.dataset.nextEquationIndices = '';
+    return () => current === generation;
+  }
+
+  // Tidies an equation whose writing was cut short. `reveal` also brings in the unwritten rest.
+  function settle(item: Item, reveal: boolean) {
+    for (const glyph of glyphsOf(item.svg)) {
+      const unwritten = glyph.style.opacity === '0';
+      if (unwritten && !reveal) continue;
+      glyph.style.opacity = '';
+      glyph.style.fillOpacity = '';
+      glyph.style.strokeDasharray = '';
+      if (glyph instanceof SVGPathElement) glyph.style.strokeWidth = String(REST_STROKE);
+      if (unwritten) run(glyph, [{ opacity: 0 }, { opacity: 1 }], { duration: FINISH_MS });
+    }
+  }
+
+  const isBlank = (item: Item) => glyphsOf(item.svg).every((glyph) => glyph.style.opacity === '0');
+
+  // By the box's centre, against the circle's centre, which is the board's.
+  const isBelowQuote = ({ el }: Item) =>
+    parseFloat(el.style.top) + parseFloat(el.style.height) / 2 > board.clientHeight / 2;
+
+  const topDown = (list: Item[]) =>
+    list.sort((a, b) => parseFloat(a.el.style.top) - parseFloat(b.el.style.top));
+
+  // Whether an equation placed for an earlier board size is still on it and clear of the circle.
+  function stillFits({ el }: Item): boolean {
+    const circleAt = circleBox();
+    const left = parseFloat(el.style.left);
+    const top = parseFloat(el.style.top);
+    const right = left + parseFloat(el.style.width);
+    const bottom = top + parseFloat(el.style.height);
+    const onCircle =
+      left < circleAt.right && right > circleAt.left && top < circleAt.bottom && bottom > circleAt.top;
+    return right <= board.clientWidth && !onCircle;
+  }
+
+  function enterAiMode() {
+    if (motion.matches) {
+      items.forEach((item) => isBelowQuote(item) && removeItem(item));
+      return;
+    }
+    // The intro is left to finish, and it won't go on to the rounds.
+    if (!introDone) return;
+    const isCurrent = interrupt();
+    const doomed: Item[] = [];
+    items.forEach((item) => {
+      // A wipe already under way is finished, even above the quote.
+      if (isWiped(item)) return void doomed.push(item);
+      const below = isBelowQuote(item);
+      settle(item, !below);
+      if (!below) return;
+      if (isBlank(item)) removeItem(item);
+      else doomed.push(item);
+    });
+    guard(eraser.erase(topDown(doomed), removeItem, AI_WIPE_SPEED), isCurrent);
+  }
+
+  // An ordinary change of round, starting from whatever was left up.
+  async function resumeRounds(current: number) {
+    await eraser.erase(topDown([...items]), removeItem);
+    if (quoteChalk) await fadeInChalk(quoteChalk);
+    await playRounds(current, lastIndices, 0);
+  }
+
+  function leaveAiMode() {
+    if (motion.matches) return startRounds();
+    if (!introDone) return;
+    const isCurrent = interrupt();
+    guard(resumeRounds(generation), isCurrent);
+  }
+
+  function setAiMode(value: boolean) {
+    if (value === aiMode) return;
+    aiMode = value;
+    // Before the first layout there is nothing to change; start() reads the flag.
+    if (!layout) return;
+    if (value) enterAiMode();
+    else leaveAiMode();
+  }
+
   // New equations in new places, leaving the centerpiece as it is.
   function startRounds() {
     const isCurrent = cancel();
@@ -578,6 +724,7 @@ export function createChalkboard(
     if (motion.matches) {
       introDone = true;
       startRounds();
+      if (aiMode) enterAiMode();
       return;
     }
     quote.forEach((line) => (line.el.style.visibility = 'hidden'));
@@ -585,7 +732,11 @@ export function createChalkboard(
     const current = generation;
     const isCurrent = () => current === generation;
     guard(
-      writeCenterpiece().then(() => playRounds(current)),
+      writeCenterpiece().then(() => {
+        if (!aiMode) return playRounds(current);
+        // Not awaited: nothing follows until AI mode ends.
+        if (quoteChalk) fadeOutChalk(quoteChalk).catch(() => {});
+      }),
       isCurrent,
     );
   }
@@ -608,8 +759,10 @@ export function createChalkboard(
       placedFor &&
       (Math.abs(board.clientWidth - placedFor.width) > 2 ||
         Math.abs(board.clientHeight - placedFor.height) > MAX_HEIGHT_DRIFT_PX);
-    if (introDone && resized) startRounds();
-    else items.forEach(place);
+    if (introDone && resized && !aiMode) return startRounds();
+    items.forEach(place);
+    // AI mode writes nothing new, so it only drops what no longer fits.
+    if (aiMode && resized) items.forEach((item) => stillFits(item) || removeItem(item));
   });
   const intersection = new IntersectionObserver((entries) => {
     onScreen = entries[entries.length - 1].isIntersecting;
@@ -621,7 +774,7 @@ export function createChalkboard(
   document.addEventListener('visibilitychange', syncPause);
   motion.addEventListener('change', start);
 
-  return () => {
+  function destroy() {
     resize.disconnect();
     intersection.disconnect();
     document.removeEventListener('visibilitychange', syncPause);
@@ -629,5 +782,7 @@ export function createChalkboard(
     clear();
     eraser.destroy();
     chalk.destroy();
-  };
+  }
+
+  return { setAiMode, destroy };
 }

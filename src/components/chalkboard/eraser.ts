@@ -25,6 +25,9 @@ const DUST_SPACING_SMALL = 5;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/** The `id` of a smear's fade, so that an interruption can leave it running. */
+export const SMEAR_FADE_ID = 'smear-fade';
+
 export type Animate = (
   el: Element,
   keyframes: Keyframe[] | null,
@@ -111,6 +114,8 @@ export function createEraser(
   // Fading and scaling happen on the drawing, so they don't disturb the block's position.
   const face = block.firstElementChild as SVGSVGElement;
   const smears = new Set<HTMLCanvasElement>();
+  // Fades for smears whose wipe is still going.
+  const unfaded = new Set<() => void>();
   let size = SIZE;
 
   const run = (el: Element, keyframes: Keyframe[] | null, options: KeyframeAnimationOptions) =>
@@ -229,7 +234,26 @@ export function createEraser(
       alpha: between(0.03, 0.07),
     }));
 
+    const fade = () => {
+      unfaded.delete(fade);
+      canvas.style.opacity = '0';
+      const fading = animate(canvas, [{ opacity: 1 }, { opacity: 0 }], {
+        duration: between(SMEAR_MIN_MS, SMEAR_MAX_MS),
+        easing: 'ease-in',
+      });
+      fading.animation.id = SMEAR_FADE_ID;
+      fading.done.then(
+        () => {
+          canvas.remove();
+          smears.delete(canvas);
+        },
+        () => {},
+      );
+    };
+    unfaded.add(fade);
+
     return {
+      fade,
       paint(from: Point, to: Point) {
         if (!context) return;
         for (const streak of streaks) {
@@ -241,23 +265,14 @@ export function createEraser(
           context.stroke();
         }
       },
-      fade() {
-        canvas.style.opacity = '0';
-        animate(canvas, [{ opacity: 1 }, { opacity: 0 }], {
-          duration: between(SMEAR_MIN_MS, SMEAR_MAX_MS),
-          easing: 'ease-in',
-        }).done.then(
-          () => {
-            canvas.remove();
-            smears.delete(canvas);
-          },
-          () => {},
-        );
-      },
     };
   }
 
-  async function wipe(target: Wipeable, { at, passes, duration }: ReturnType<typeof plan>) {
+  async function wipe(
+    target: Wipeable,
+    { at, passes, duration }: ReturnType<typeof plan>,
+    speed: number,
+  ) {
     const path = maskOf(target);
     const smear = createSmear(target);
     const spacing = board.clientWidth < SMALL_BOARD ? DUST_SPACING_SMALL : DUST_SPACING;
@@ -311,7 +326,7 @@ export function createEraser(
       put(onBoard(target, at(progress)));
     };
 
-    const scrub = animate(board, null, { duration });
+    const scrub = animate(board, null, { duration: duration / speed });
     chalk.sweep(scrub.animation, update);
     await scrub.done;
     chalk.finishSweep();
@@ -319,11 +334,11 @@ export function createEraser(
   }
 
   // Arcs, lifted, from where the eraser is to the start of the next equation.
-  async function glide(from: Pose, to: () => Pose) {
+  async function glide(from: Pose, to: () => Pose, speed: number) {
     const distance = Math.hypot(to().x - from.x, to().y - from.y);
     const arc = Math.min(60, distance * 0.2);
     const move = animate(board, null, {
-      duration: clamp(260 + distance * 0.35, 280, 520),
+      duration: clamp(260 + distance * 0.35, 280, 520) / speed,
       easing: 'ease-in-out',
     });
     chalk.sweep(move.animation, (t) => {
@@ -340,7 +355,7 @@ export function createEraser(
 
   return {
     /** Wipes the targets one after another; `onWiped` should take each off the board. */
-    async erase<T extends Wipeable>(targets: T[], onWiped: (target: T) => void) {
+    async erase<T extends Wipeable>(targets: T[], onWiped: (target: T) => void, speed = 1) {
       if (!targets.length) return;
       size = board.clientWidth < SMALL_BOARD ? SIZE_SMALL : SIZE;
       block.style.width = `${size.width}px`;
@@ -352,7 +367,7 @@ export function createEraser(
         const next = plan(width, height);
         const start = () => onBoard(target, next.at(0));
         if (last) {
-          await glide(last, start);
+          await glide(last, start, speed);
         } else {
           put(start());
           block.style.display = 'block';
@@ -362,10 +377,10 @@ export function createEraser(
               { opacity: 0, transform: 'scale(1.35)' },
               { opacity: 1, transform: 'scale(1)' },
             ],
-            { duration: APPEAR_MS, easing: 'ease-out' },
+            { duration: APPEAR_MS / speed, easing: 'ease-out' },
           );
         }
-        await wipe(target, next);
+        await wipe(target, next, speed);
         last = onBoard(target, next.at(1));
         onWiped(target);
       }
@@ -377,16 +392,25 @@ export function createEraser(
           { opacity: 1, transform: 'scale(1)' },
           { opacity: 0, transform: 'scale(1.2)' },
         ],
-        { duration: LEAVE_MS, easing: 'ease-in' },
+        { duration: LEAVE_MS / speed, easing: 'ease-in' },
       );
       block.style.display = 'none';
       face.style.opacity = '';
+    },
+
+    // Takes the eraser away mid-wipe, once the caller has cancelled its animations.
+    // The smears stay and fade as usual.
+    halt() {
+      block.style.display = 'none';
+      face.style.opacity = '';
+      unfaded.forEach((fade) => fade());
     },
 
     // Animations are cancelled by the caller; this clears what they left behind.
     reset() {
       block.style.display = 'none';
       face.style.opacity = '';
+      unfaded.clear();
       smears.forEach((canvas) => canvas.remove());
       smears.clear();
     },

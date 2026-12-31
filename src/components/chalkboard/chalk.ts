@@ -61,6 +61,8 @@ export type ChalkStick = {
   lift: (animation: Animation) => void;
   /** Call when an awaited animation ends, which can be before the frame that would show it. */
   finish: () => void;
+  /** Stays where it is, for when the animation it follows has been cancelled. */
+  halt: () => void;
   remove: () => void;
 };
 
@@ -270,6 +272,11 @@ export function createChalk(board: HTMLElement) {
         kick();
       },
 
+      halt() {
+        follower = null;
+        position();
+      },
+
       remove() {
         follower = null;
         element.remove();
@@ -421,6 +428,15 @@ export function createChalk(board: HTMLElement) {
       paused = value;
       if (paused) stop();
       else if (active()) kick();
+    },
+
+    // Stops every stick and sweep where it is, leaving the dust to settle. Returns the sticks.
+    halt(): ChalkStick[] {
+      sweeper = null;
+      return Array.from(sticks, ({ handle }) => {
+        handle.halt();
+        return handle;
+      });
     },
 
     // Clears the board of dust and removes every stick.

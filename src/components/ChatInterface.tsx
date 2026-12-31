@@ -2,9 +2,9 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { X, Send, Mic, MessageSquare } from 'lucide-react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -23,7 +23,33 @@ interface Message {
 
 interface ChatInterfaceProps {
   onClose: () => void;
+  /** 'ai-mode' is chrome-less and fills its parent; the hero positions it. */
+  variant?: 'popup' | 'ai-mode';
 }
+
+const suggestions = [
+  'What are you building right now?',
+  'Why do you love math?',
+  'Tell me about your research',
+  'What did you work on at Apple?',
+  'What is Levrok Labs?',
+  'How can I reach you?',
+];
+
+const markdownComponents: Components = {
+  h1: (props) => <h1 className="text-lg font-bold mb-3 mt-2" {...props} />,
+  h2: (props) => <h2 className="text-base font-bold mb-2 mt-3" {...props} />,
+  h3: (props) => <h3 className="text-sm font-semibold mb-2 mt-2" {...props} />,
+  ul: (props) => <ul className="list-disc list-inside space-y-1 mb-3 ml-2" {...props} />,
+  ol: (props) => <ol className="list-decimal list-inside space-y-1 mb-3 ml-2" {...props} />,
+  li: (props) => <li className="ml-2" {...props} />,
+  p: (props) => <p className="mb-2 last:mb-0" {...props} />,
+  strong: (props) => <strong className="font-semibold" {...props} />,
+  em: (props) => <em className="italic" {...props} />,
+  code: (props) => <code className="bg-black/20 px-1 py-0.5 rounded text-xs font-mono" {...props} />,
+  pre: (props) => <pre className="bg-black/20 p-2 rounded mt-2 mb-2 text-xs font-mono overflow-x-auto" {...props} />,
+  a: (props) => <a {...props} target="_blank" rel="noopener noreferrer" className="text-blue-500 underline" />,
+};
 
 const quickReplies = [
   'Tell me about Pablo\'s experience',
@@ -35,7 +61,10 @@ const quickReplies = [
 
 const API_URL = "/api";
 
-const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose }) => {
+const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup' }) => {
+  const isAiMode = variant === 'ai-mode';
+  const reduceMotion = useReducedMotion();
+  const logRef = useRef<HTMLDivElement>(null);
   // ============ STATE ============
   const [messages, setMessages] = useState<Message[]>([
     {
@@ -265,13 +294,25 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose }) => {
   }, [chatBackend, chatMode, connectToOpenAI, disconnectFromOpenAI]);
 
   // ============ HELPER FUNCTIONS ============
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
-
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    // scrollIntoView would also scroll the hero and the page, so AI mode scrolls only its log
+    if (isAiMode) {
+      const log = logRef.current;
+      log?.scrollTo({ top: log.scrollHeight, behavior: reduceMotion ? 'auto' : 'smooth' });
+      return;
+    }
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isAiMode, reduceMotion]);
+
+  // Keep the latest message in view when the keyboard shrinks the log
+  const hasConversation = messages.length > 1;
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log) return;
+    const observer = new ResizeObserver(() => { log.scrollTop = log.scrollHeight; });
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, [hasConversation]);
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -435,7 +476,10 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose }) => {
 
     // Help command
     if (text.toLowerCase().trim() === '\\help') {
-      const helpText = `## SETTINGS\n- Change text color: Type a color name\n- Resize window: Drag bottom-right corner\n- Move window: Drag header\n- Switch AI model: Use selector in header\n\n## FUNCTIONS\n- Ask about Pablo's experience\n- Inquire about technical skills\n- Learn about projects\n\n## ACTIONS\n- Write an email to Pablo\n- Set up a meeting\n- Provide contact information`;
+      const settings = isAiMode
+        ? '- Change text color: Type a color name\n- Leave AI mode: Press Escape or the × button'
+        : '- Change text color: Type a color name\n- Resize window: Drag bottom-right corner\n- Move window: Drag header\n- Switch AI model: Use selector in header';
+      const helpText = `## SETTINGS\n${settings}\n\n## FUNCTIONS\n- Ask about Pablo's experience\n- Inquire about technical skills\n- Learn about projects\n\n## ACTIONS\n- Write an email to Pablo\n- Set up a meeting\n- Provide contact information`;
       setMessages(prev => [...prev,
       { id: Date.now().toString(), text, sender: 'user' },
       { id: (Date.now() + 1).toString(), text: helpText, sender: 'bot' }
@@ -562,6 +606,156 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose }) => {
   // ============ RENDER ============
   const currentModel = AVAILABLE_MODELS.find(m => m.id === currentModelId);
 
+  if (isAiMode) {
+    const busy = isTyping || engineState.status === 'loading';
+    const roundButton = 'pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
+    const send = () => { if (!busy) handleSendMessage(inputText); };
+
+    return (
+      <div className="flex h-full min-w-0 flex-col gap-2">
+        {hasConversation && (
+          <div
+            ref={logRef}
+            role="log"
+            aria-live="polite"
+            className="pointer-events-auto min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-1"
+          >
+            {messages.slice(1).filter(m => m.text).map((message) => {
+              const isUser = message.sender === 'user';
+              // The default brown reads as window chrome on the board; a chosen colour still applies
+              const customColor = isUser && userColor !== 'brown';
+              return (
+                <motion.div
+                  key={message.id}
+                  initial={{ opacity: 0, y: reduceMotion ? 0 : 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div
+                    className={`min-w-0 max-w-[85%] break-words rounded-2xl border border-white/10 px-4 py-2.5 text-sm leading-relaxed text-white/90 ${isUser ? 'bg-white/15' : 'bg-white/5'}`}
+                    style={customColor ? { backgroundColor: userColor, color: getTextColor(userColor) } : undefined}
+                  >
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm, remarkMath]}
+                      rehypePlugins={[rehypeKatex]}
+                      components={markdownComponents}
+                    >
+                      {message.text}
+                    </ReactMarkdown>
+                  </div>
+                </motion.div>
+              );
+            })}
+            {isTyping && !messages[messages.length - 1].text && (
+              <div aria-label="Typing" className="flex space-x-1 px-4 py-2">
+                {[0, 0.1, 0.2].map((delay) => (
+                  <div key={delay} className="h-2 w-2 animate-bounce rounded-full bg-white/60 motion-reduce:animate-none" style={{ animationDelay: `${delay}s` }} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {engineState.status === 'loading' && (
+          <ModelLoadingProgress progress={engineState.progress} modelName={currentModel?.name} />
+        )}
+
+        {/* A saved local model has no selector here, so offer the way back to the cloud one */}
+        {chatBackend === 'webllm' && (
+          <button
+            type="button"
+            onClick={() => handleModelSwitch('gpt-4o')}
+            className="pointer-events-auto min-h-11 self-center px-3 text-xs text-white/60 underline hover:text-white"
+          >
+            Using a local model. Switch to cloud
+          </button>
+        )}
+
+        {!hasConversation && (
+          <motion.div
+            initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: reduceMotion ? 0 : 0.4, delay: reduceMotion ? 0 : 0.2 }}
+            className="pointer-events-auto flex shrink-0 gap-2 overflow-x-auto p-1 [scrollbar-width:none] sm:flex-wrap sm:justify-center sm:overflow-visible [&::-webkit-scrollbar]:hidden"
+          >
+            {suggestions.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                // Holding focus in the input keeps the phone keyboard from closing
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  textareaRef.current?.focus({ preventScroll: true });
+                  handleSendMessage(suggestion);
+                }}
+                className="min-h-11 shrink-0 whitespace-nowrap rounded-full border border-white/10 bg-black/60 px-4 text-sm font-display text-white/85 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white"
+              >
+                {suggestion}
+              </button>
+            ))}
+          </motion.div>
+        )}
+
+        <div className="flex shrink-0 items-end gap-2">
+          <button
+            type="button"
+            onClick={handleModeToggle}
+            aria-label={chatMode === 'voice' ? 'Switch to text mode' : 'Switch to voice mode'}
+            aria-pressed={chatMode === 'voice'}
+            className={`${roundButton} ${chatMode === 'voice' ? 'bg-white text-black' : 'bg-black/60 text-white/70 hover:bg-white/10 hover:text-white'}`}
+          >
+            {chatMode === 'voice' ? <MessageSquare size={18} /> : <Mic size={18} />}
+          </button>
+
+          <motion.form
+            layoutId="chat-container"
+            transition={reduceMotion ? { duration: 0 } : { type: 'spring', bounce: 0.15, duration: 0.5 }}
+            onSubmit={(e) => { e.preventDefault(); send(); }}
+            className="pointer-events-auto min-w-0 flex-1 border border-white/15 bg-neutral-950 focus-within:border-white/40"
+            // Inline radius lets framer-motion correct it while the box scales
+            style={{ borderRadius: 22 }}
+          >
+            <motion.div layout="position" className="flex items-end">
+              <textarea
+                ref={textareaRef}
+                autoFocus
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+                }}
+                aria-label="Ask me about Pablo"
+                placeholder="Ask me about Pablo"
+                // readOnly rather than disabled, so focus and the keyboard stay during a reply
+                readOnly={busy}
+                rows={1}
+                // 16px text stops iOS Safari zooming on focus
+                className="max-h-28 min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-2.5 pl-4 pr-1 text-base leading-6 text-white placeholder-white/50 focus:outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Send"
+                disabled={!inputText.trim() || busy}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white transition-colors hover:bg-white/10 disabled:text-white/30 disabled:hover:bg-transparent"
+              >
+                <Send size={18} />
+              </button>
+            </motion.div>
+          </motion.form>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Leave AI mode"
+            className={`${roundButton} bg-black/60 text-white/70 hover:bg-white/10 hover:text-white`}
+          >
+            <X size={18} />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-50 bg-black/30 backdrop-blur-md">
       <motion.div
@@ -670,20 +864,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose }) => {
                         <ReactMarkdown
                           remarkPlugins={[remarkGfm, remarkMath]}
                           rehypePlugins={[rehypeKatex]}
-                          components={{
-                            h1: (props) => <h1 className="text-lg font-bold mb-3 mt-2" {...props} />,
-                            h2: (props) => <h2 className="text-base font-bold mb-2 mt-3" {...props} />,
-                            h3: (props) => <h3 className="text-sm font-semibold mb-2 mt-2" {...props} />,
-                            ul: (props) => <ul className="list-disc list-inside space-y-1 mb-3 ml-2" {...props} />,
-                            ol: (props) => <ol className="list-decimal list-inside space-y-1 mb-3 ml-2" {...props} />,
-                            li: (props) => <li className="ml-2" {...props} />,
-                            p: (props) => <p className="mb-2 last:mb-0" {...props} />,
-                            strong: (props) => <strong className="font-semibold" {...props} />,
-                            em: (props) => <em className="italic" {...props} />,
-                            code: (props) => <code className="bg-black/20 px-1 py-0.5 rounded text-xs font-mono" {...props} />,
-                            pre: (props) => <pre className="bg-black/20 p-2 rounded mt-2 mb-2 text-xs font-mono overflow-x-auto" {...props} />,
-                            a: (props) => <a {...props} target="_blank" rel="noopener noreferrer" className="text-blue-500 underline" />,
-                          }}
+                          components={markdownComponents}
                         >
                           {message.text}
                         </ReactMarkdown>

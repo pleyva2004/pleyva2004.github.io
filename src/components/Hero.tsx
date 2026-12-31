@@ -1,13 +1,49 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import Image from 'next/image';
-import ChatInterface from './ChatInterface';
+import AiModeGlow from './AiModeGlow';
+import AiModePanel, { type HeroFrame } from './AiModePanel';
 import Magnetic from './Magnetic';
 import Chalkboard from '@/components/chalkboard/Chalkboard';
 
 const Hero: React.FC = () => {
-  // Chat expansion state
-  const [isChatExpanded, setIsChatExpanded] = useState(false);
+  const [aiMode, setAiMode] = useState(false);
+  const [quoteBottom, setQuoteBottom] = useState<number | null>(null);
+  const [frame, setFrame] = useState<HeroFrame>({ height: 0, boardTop: 0, boardHeight: 0 });
+  const sectionRef = useRef<HTMLElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef(false);
+
+  const exitAiMode = useCallback(() => setAiMode(false), []);
+  const handleQuoteLayout = useCallback((box: { bottom: number }) => setQuoteBottom(box.bottom), []);
+
+  // Measured ahead of time so the panel is already in place on its first frame
+  useEffect(() => {
+    const section = sectionRef.current;
+    const board = boardRef.current;
+    if (!section || !board) return;
+    const observer = new ResizeObserver(() =>
+      setFrame({ height: section.offsetHeight, boardTop: board.offsetTop, boardHeight: board.offsetHeight }),
+    );
+    observer.observe(section);
+    observer.observe(board);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!aiMode) {
+      if (restoreFocusRef.current) toggleRef.current?.focus({ preventScroll: true });
+      restoreFocusRef.current = false;
+      return;
+    }
+    restoreFocusRef.current = true;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.isComposing) exitAiMode();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [aiMode, exitAiMode]);
 
   // Magnetic pull only for mouse-like pointers; on touch a tap would leave the button offset
   const [hasFinePointer, setHasFinePointer] = useState(false);
@@ -19,9 +55,9 @@ const Hero: React.FC = () => {
 
   return (
     // Top padding clears the fixed header
-    <section className="relative flex h-[100svh] min-h-[560px] flex-col overflow-hidden bg-black pt-[77px]">
-      <div className="relative flex-1 min-h-0">
-        <Chalkboard className="absolute inset-0" />
+    <section ref={sectionRef} className="relative flex h-[100svh] min-h-[560px] flex-col overflow-hidden bg-black pt-[77px]">
+      <div ref={boardRef} className="relative flex-1 min-h-0">
+        <Chalkboard className="absolute inset-0" aiMode={aiMode} onQuoteLayout={handleQuoteLayout} />
       </div>
 
       {/* Chalk ledge */}
@@ -38,19 +74,21 @@ const Hero: React.FC = () => {
             width={144}
             height={144}
             priority
-            className="h-11 w-11 sm:h-[72px] sm:w-[72px] shrink-0 rounded-full border-2 border-white/10 object-cover"
+            aria-hidden={aiMode}
+            className={`h-11 w-11 sm:h-[72px] sm:w-[72px] shrink-0 rounded-full border-2 border-white/10 object-cover transition-opacity duration-300 motion-reduce:transition-none ${aiMode ? 'opacity-0' : 'opacity-100'}`}
           />
 
           {/* Fixed-size slot so the row holds still while the toggle is swapped for the chat */}
           <div className="h-11 w-56 shrink-0 sm:h-12 sm:w-60">
-            {!isChatExpanded && (
+            {!aiMode && (
               <Magnetic active={hasFinePointer && !reduceMotion}>
                 <motion.button
+                  ref={toggleRef}
                   type="button"
                   layoutId="chat-container"
                   aria-label="Ask me about Pablo"
                   className="group flex h-11 w-full cursor-pointer items-center justify-between rounded-xl pl-4 pr-2 border border-white/10 bg-white/5 text-white/90 transition-colors duration-200 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:h-12"
-                  onClick={() => setIsChatExpanded(true)}
+                  onClick={() => setAiMode(true)}
                 >
                   <span className="whitespace-nowrap text-sm font-display tracking-tight">
                     Ask me about Pablo
@@ -67,14 +105,10 @@ const Hero: React.FC = () => {
         </motion.div>
       </div>
 
-      {/* Chat Interface */}
       <AnimatePresence>
-        {isChatExpanded && (
-          <ChatInterface
-            onClose={() => setIsChatExpanded(false)}
-          />
-        )}
+        {aiMode && <AiModePanel key="panel" frame={frame} quoteBottom={quoteBottom} onClose={exitAiMode} />}
       </AnimatePresence>
+      <AnimatePresence>{aiMode && <AiModeGlow key="glow" />}</AnimatePresence>
     </section>
   );
 };
