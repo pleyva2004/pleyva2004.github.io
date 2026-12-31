@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import { useChatContext } from '@/contexts/ChatContext';
-import { buildSessionConfig, RESEARCH_SYSTEM_PROMPT } from '@/lib/realtime/session-config';
+import { buildSessionConfig, RESEARCH_SYSTEM_PROMPT, REALTIME_MODEL } from '@/lib/realtime/session-config';
 import type { RealtimeEvent } from '@/lib/realtime/types';
 
 // Type for webkit CSS properties
@@ -53,17 +53,16 @@ const ChatInput: React.FC = () => {
         if (!tokenRes.ok) throw new Error("Failed to get session token");
 
         const data = await tokenRes.json();
-        const secret = data.client_secret.value;
+        const secret = data.value;
 
         if (!isMounted) return;
 
         console.log("[ChatInput] Connecting to OpenAI Realtime...");
         const ws = new WebSocket(
-          "wss://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview",
+          `wss://api.openai.com/v1/realtime?model=${REALTIME_MODEL}`,
           [
             "realtime",
             `openai-insecure-api-key.${secret}`,
-            "openai-beta.realtime-v1",
           ]
         );
         wsRef.current = ws;
@@ -136,7 +135,8 @@ const ChatInput: React.FC = () => {
 
   const handleRealtimeEvent = async (event: RealtimeEvent) => {
     switch (event.type) {
-      case 'response.text.delta': {
+      case 'response.output_text.delta':
+      case 'response.output_audio_transcript.delta': {
         const delta = event.delta || '';
         if (currentResponseIdRef.current) {
           setMessages(prev => prev.map(msg =>

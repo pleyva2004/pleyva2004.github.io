@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { REALTIME_MODEL } from "@/lib/realtime/session-config";
 
 export const runtime = "nodejs";
 
@@ -13,16 +14,13 @@ export async function POST() {
       );
     }
 
-    const response = await fetch("https://api.openai.com/v1/realtime/sessions", {
+    const response = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${apiKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
-        model: "gpt-4o-realtime-preview",
-        voice: "alloy",
-      }),
+      body: JSON.stringify({ session: { type: "realtime", model: REALTIME_MODEL } }),
     });
 
     if (!response.ok) {

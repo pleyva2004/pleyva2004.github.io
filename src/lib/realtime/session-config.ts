@@ -1,6 +1,8 @@
 // lib/realtime/session-config.ts
 import { realtimeTools } from "./tools";
 
+export const REALTIME_MODEL = "gpt-realtime-2.1";
+
 export type SessionMode = "text" | "voice";
 
 export interface SessionConfigOptions {
@@ -9,11 +11,11 @@ export interface SessionConfigOptions {
 }
 
 export interface SessionConfig {
+  type: "realtime";
   instructions: string;
   tools: typeof realtimeTools;
-  modalities: string[];
-  voice?: string;
-  audio_format?: string;
+  output_modalities: ("text" | "audio")[];
+  audio?: { output?: { voice?: string } };
 }
 
 // Pablo's information for the system prompt
@@ -80,34 +82,34 @@ export function buildSessionConfig(
   const { mode, systemInstructions } = options;
 
   const base = {
+    type: "realtime" as const,
     instructions:
       systemInstructions ?? PABLO_INFO,
     tools: realtimeTools
-  } satisfies Pick<SessionConfig, "instructions" | "tools">;
+  } satisfies Pick<SessionConfig, "type" | "instructions" | "tools">;
 
   if (mode === "text") {
     return {
       ...base,
-      // Only text in/out
-      modalities: ["text"]
+      // Only text out
+      output_modalities: ["text"]
     };
   }
 
   if (mode === "voice") {
     return {
       ...base,
-      // Enable both text + audio
-      modalities: ["text", "audio"],
+      // GA allows one output modality per session; audio output also carries a transcript
+      output_modalities: ["audio"],
       // Configure voice output
-      voice: "alloy", // or another supported voice
-      audio_format: "wav" // or "pcm16", etc., depending on your downstream usage
+      audio: { output: { voice: "alloy" } } // or another supported voice
     };
   }
 
   // Fallback: text only
   return {
     ...base,
-    modalities: ["text"]
+    output_modalities: ["text"]
   };
 }
 
