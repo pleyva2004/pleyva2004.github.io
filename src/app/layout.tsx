@@ -24,6 +24,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Pablo Leyva - Personal Site",
   description: "My Life on One Page",
+  // The static export is the GitHub Pages dev site: keep it out of search.
+  ...(process.env.STATIC_EXPORT === "1" && {
+    robots: { index: false, follow: false },
+  }),
 };
 
 export default function RootLayout({
