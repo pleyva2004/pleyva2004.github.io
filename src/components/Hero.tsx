@@ -146,7 +146,14 @@ const Hero: React.FC = () => {
             />
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-white/10 bg-black/80 px-2 py-1 text-xs text-white/80 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 md:block"
+              className="pointer-events-none absolute bottom-full left-1/2 mb-2 hidden -translate-x-1/2 whitespace-nowrap rounded-md border border-white/10 bg-black/80 px-2 py-1 text-xs text-white/80 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 md:block pointer-coarse:hidden"
+            >
+              My story
+            </span>
+            {/* Touch screens have no hover, so the label stays visible as a badge on the photo */}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-1.5 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-white/15 bg-black/85 px-1.5 py-px text-[10px] font-medium leading-tight text-white/85 pointer-coarse:block"
             >
               My story
             </span>
