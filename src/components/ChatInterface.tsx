@@ -824,7 +824,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.4, delay: reduceMotion ? 0 : 0.2 }}
-            className="pointer-events-auto mt-8 sm:mt-12 flex shrink-0 flex-col items-center gap-2 p-1 sm:flex-row sm:flex-wrap sm:justify-center"
+            className="pointer-events-auto mt-8 sm:mt-auto flex shrink-0 flex-col items-center gap-2 p-1 sm:flex-row sm:flex-wrap sm:justify-center"
           >
             {suggestions.slice(0, fitCount ?? suggestions.length).map((suggestion) => chip(suggestion, 'h-10 px-4 text-sm sm:h-auto sm:min-h-11', () => {
               textareaRef.current?.focus({ preventScroll: true });
