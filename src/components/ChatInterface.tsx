@@ -390,8 +390,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
     const phone = window.matchMedia('(max-width: 639px)');
     const measure = () => {
       if (!phone.matches) return setFitCount(null);
-      // 32 = root gap + the block's top margin and padding; each chip takes 40 plus an 8 gap
-      const available = root.clientHeight - inputRow.offsetHeight - 32;
+      // 48 = root gap (8) + the block's top margin (32) and padding (8); each chip takes 40 plus an 8 gap
+      const available = root.clientHeight - inputRow.offsetHeight - 48;
       setFitCount(Math.max(0, Math.min(suggestions.length, Math.floor((available + 8) / 48))));
     };
     // Fires once on observe, which takes the first measurement
@@ -824,7 +824,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.4, delay: reduceMotion ? 0 : 0.2 }}
-            className="pointer-events-auto mt-4 flex shrink-0 flex-col items-center gap-2 p-1 sm:flex-row sm:flex-wrap sm:justify-center"
+            className="pointer-events-auto mt-8 sm:mt-12 flex shrink-0 flex-col items-center gap-2 p-1 sm:flex-row sm:flex-wrap sm:justify-center"
           >
             {suggestions.slice(0, fitCount ?? suggestions.length).map((suggestion) => chip(suggestion, 'h-10 px-4 text-sm sm:h-auto sm:min-h-11', () => {
               textareaRef.current?.focus({ preventScroll: true });
