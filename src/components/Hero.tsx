@@ -46,16 +46,24 @@ const Hero: React.FC = () => {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [aiMode, exitAiMode]);
 
-  // On touch screens the page must not scroll under AI mode: iOS scrolls to a focused field otherwise.
+  // On touch screens the page must not move under AI mode. iOS scrolls to a focused field even
+  // through overflow: hidden, so the body is pinned in place, and any scroll that slips through is undone.
   useEffect(() => {
     if (!aiMode || !window.matchMedia('(pointer: coarse)').matches) return;
     const root = document.documentElement;
-    const previous = [root.style.overflow, document.body.style.overflow];
+    const { style } = document.body;
+    const previous = { rootOverflow: root.style.overflow, position: style.position, inset: style.inset, overflow: style.overflow };
     window.scrollTo(0, 0);
     root.style.overflow = 'hidden';
-    document.body.style.overflow = 'hidden';
+    Object.assign(style, { position: 'fixed', inset: '0', overflow: 'hidden' });
+    const stayAtTop = () => {
+      if (window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    window.addEventListener('scroll', stayAtTop);
     return () => {
-      [root.style.overflow, document.body.style.overflow] = previous;
+      window.removeEventListener('scroll', stayAtTop);
+      root.style.overflow = previous.rootOverflow;
+      Object.assign(style, { position: previous.position, inset: previous.inset, overflow: previous.overflow });
     };
   }, [aiMode]);
 
