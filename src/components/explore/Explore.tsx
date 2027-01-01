@@ -99,9 +99,10 @@ export default function Explore() {
       {open && (
         <>
           {/* Phones: arrows, since a dot per chapter can't be a 44px target in one row. */}
+          {/* Both navs sit above the sticky card layer (z-10), which otherwise takes their taps. */}
           <nav
             aria-label="Chapters"
-            className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-3 md:hidden"
+            className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex items-center justify-between gap-3 md:hidden"
           >
             <button type="button" aria-label="Previous chapter" disabled={page === 0} onClick={() => goTo(page - 1)} className={ARROW}>
               ↑
@@ -115,7 +116,7 @@ export default function Explore() {
               ↓
             </button>
           </nav>
-          <nav aria-label="Chapters" className="absolute bottom-16 right-2 top-16 hidden flex-col items-center justify-center md:flex">
+          <nav aria-label="Chapters" className="absolute bottom-16 right-2 top-16 z-20 hidden flex-col items-center justify-center md:flex">
             {Array.from({ length: PAGES }, (_, i) => (
               <button
                 key={i}
