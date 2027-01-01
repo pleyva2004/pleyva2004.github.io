@@ -746,6 +746,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
       </button>
     );
     const roundButton = 'pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
+    // Shared by the input and the buttons beside it, so the row glides as one when the keyboard moves it
+    const rowMotion = reduceMotion ? { duration: 0 } : { type: 'spring' as const, bounce: 0.15, duration: 0.5 };
     const send = () => { if (!busy) handleSendMessage(inputText); };
 
     return (
@@ -854,7 +856,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
 
         {/* On phones the input sits at the bottom, right above the keyboard when it is open */}
         <div ref={inputRowRef} className="mt-auto flex shrink-0 items-end gap-2 sm:mt-0">
-          <button
+          <motion.button
+            layout="position"
+            transition={rowMotion}
             type="button"
             onClick={handleModeToggle}
             aria-label={chatMode === 'voice' ? 'Switch to text mode' : 'Switch to voice mode'}
@@ -862,11 +866,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             className={`${roundButton} ${chatMode === 'voice' ? 'bg-white text-black' : 'bg-black/60 text-white/70 hover:bg-white/10 hover:text-white'}`}
           >
             {chatMode === 'voice' ? <MessageSquare size={18} /> : <Mic size={18} />}
-          </button>
+          </motion.button>
 
           <motion.form
             layoutId="chat-container"
-            transition={reduceMotion ? { duration: 0 } : { type: 'spring', bounce: 0.15, duration: 0.5 }}
+            transition={rowMotion}
             onSubmit={(e) => { e.preventDefault(); send(); }}
             className="pointer-events-auto min-w-0 flex-1 border border-white/15 bg-neutral-950 focus-within:border-white/40"
             // Inline radius lets framer-motion correct it while the box scales
@@ -899,14 +903,16 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             </motion.div>
           </motion.form>
 
-          <button
+          <motion.button
+            layout="position"
+            transition={rowMotion}
             type="button"
             onClick={onClose}
             aria-label="Leave AI mode"
             className={`${roundButton} bg-black/60 text-white/70 hover:bg-white/10 hover:text-white`}
           >
             <X size={18} />
-          </button>
+          </motion.button>
         </div>
       </div>
     );
