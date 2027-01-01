@@ -84,7 +84,7 @@
       "id": "helping-someone-else-with-calculus",
       "title": "Helping someone else with calculus",
       "years": "Aug–Oct 2024",
-      "setting": "Radical AI; NJIT coursework",
+      "setting": "Radical AI · NJIT coursework",
       "beats": [
         { "text": "I built Rex, a web app that helped students raise Calculus and Pre-Calculus grades to upwards of 93%.", "grounded": true },
         { "text": "I studied insurance charges (R² = 0.769), presented October 3, 2024. Smoking was the strongest predictor.", "grounded": true },
@@ -97,7 +97,7 @@
       "id": "down-the-quantum-rabbit-hole",
       "title": "Down the quantum rabbit hole",
       "years": "c. late 2024 – early 2025",
-      "setting": "Reading papers; hackathons at NYU and Princeton",
+      "setting": "Reading papers · hackathons at NYU and Princeton",
       "beats": [
         { "text": "From November 2024 to February 2025, I read about quantum learning and regression.", "grounded": true },
         { "text": "I won 1st place at NYU with QuSotch: Quantum Monte Carlo, about 75% less computationally complex than classical.", "grounded": true },
@@ -139,7 +139,7 @@
       "id": "building-what-i-wished-existed",
       "title": "Building what I wished existed",
       "years": "2026",
-      "setting": "Levrok Labs; NJIT",
+      "setting": "Levrok Labs · NJIT",
       "beats": [
         { "text": "I founded Levrok Labs to bring private, agentic, resource-efficient AI to small and medium business owners.", "grounded": true },
         { "text": "In November 2026, I completed a 499-run benchmark on routing sub-agents by model and effort.", "grounded": true },

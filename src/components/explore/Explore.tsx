@@ -8,7 +8,15 @@ import SceneBackdrop from './SceneBackdrop';
 import { ChapterCard, IntroCard } from './StoryCard';
 import type { LifeStory, SceneStatus } from './types';
 
-const { intro, chapters }: LifeStory = story;
+const { intro, chapters: allChapters }: LifeStory = story;
+// Placeholders stay in the JSON for Pablo to fill in; visitors only see what's written.
+const chapters = allChapters
+  .map((chapter) => ({
+    ...chapter,
+    years: chapter.years.includes('TBD') ? '' : chapter.years,
+    beats: chapter.beats.filter((beat) => beat.grounded),
+  }))
+  .filter((chapter) => chapter.beats.length > 0);
 // Page 0 is the intro card, then one page per chapter.
 const PAGES = chapters.length + 1;
 
