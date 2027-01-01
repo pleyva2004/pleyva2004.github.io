@@ -15,7 +15,7 @@ export const readingList: ReadingItem[] = [
     
   {
     id: 'ssm',
-    title: 'Space State Models',
+    title: 'State Space Models',
     authors: 'Tri Dao, Albert Gu',
     year: '2024',
     pdfFileName: 'ssm.pdf',

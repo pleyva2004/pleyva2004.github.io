@@ -19,7 +19,7 @@ const Header: React.FC = () => {
             />
             <div>
               <h1 className="text-base font-bold text-white leading-tight font-display tracking-tight">Pablo Leyva</h1>
-              <p className="text-xs text-gray-400 leading-tight">NYC • SFO</p>
+              <p className="text-xs text-gray-400 leading-tight">NYC • SF</p>
             </div>
           </div>
 
