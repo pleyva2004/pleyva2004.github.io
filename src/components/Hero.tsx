@@ -128,9 +128,9 @@ const Hero: React.FC = () => {
           animate={{ opacity: 1, y: 0 }}
           transition={reduceMotion ? { duration: 0 } : { duration: 0.6, delay: 0.3 }}
         >
+          {/* Default prefetching only: a forced full prefetch asks the static host for `?_rsc` data, gets HTML back and the tap then never navigates */}
           <Link
             href="/explore"
-            prefetch
             aria-label="Explore Pablo's story"
             aria-hidden={aiMode}
             tabIndex={aiMode ? -1 : undefined}
