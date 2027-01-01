@@ -3,13 +3,13 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import Image from 'next/image';
 import Link from 'next/link';
 import AiModeGlow from './AiModeGlow';
-import AiModePanel, { type HeroFrame } from './AiModePanel';
+import AiModePanel, { keyboardLift, type HeroFrame, type Span } from './AiModePanel';
 import Magnetic from './Magnetic';
 import Chalkboard from '@/components/chalkboard/Chalkboard';
 
 const Hero: React.FC = () => {
   const [aiMode, setAiMode] = useState(false);
-  const [quoteBottom, setQuoteBottom] = useState<number | null>(null);
+  const [quote, setQuote] = useState<Span | null>(null);
   const [frame, setFrame] = useState<HeroFrame>({ height: 0, boardTop: 0, boardHeight: 0 });
   const sectionRef = useRef<HTMLElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
@@ -17,7 +17,7 @@ const Hero: React.FC = () => {
   const restoreFocusRef = useRef(false);
 
   const exitAiMode = useCallback(() => setAiMode(false), []);
-  const handleQuoteLayout = useCallback((box: { bottom: number }) => setQuoteBottom(box.bottom), []);
+  const handleQuoteLayout = useCallback((box: Span) => setQuote({ top: box.top, bottom: box.bottom }), []);
 
   // Measured ahead of time so the panel is already in place on its first frame
   useEffect(() => {
@@ -67,6 +67,36 @@ const Hero: React.FC = () => {
     };
   }, [aiMode]);
 
+  // Visible band of the hero while the on-screen keyboard is up, otherwise null
+  const [keyboard, setKeyboard] = useState<Span | null>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const section = sectionRef.current;
+    if (!aiMode || !viewport || !section) return;
+    const update = () => {
+      const box = section.getBoundingClientRect();
+      const top = viewport.offsetTop - box.top;
+      const bottom = top + viewport.height;
+      // Measured against the hero rather than innerHeight, which Chrome on iOS shrinks along with the
+      // visual viewport. Pinch zoom also shrinks the visual viewport, so it is ignored while zoomed.
+      const open = viewport.scale < 1.1 && box.height - bottom > 120;
+      setKeyboard(open ? { top, bottom } : null);
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    window.addEventListener('scroll', update, { passive: true });
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      window.removeEventListener('scroll', update);
+      setKeyboard(null);
+    };
+  }, [aiMode]);
+  const lift = aiMode ? keyboardLift(frame, quote, keyboard) : 0;
+
   // Magnetic pull only for mouse-like pointers; on touch a tap would leave the button offset
   const [hasFinePointer, setHasFinePointer] = useState(false);
   const reduceMotion = useReducedMotion();
@@ -78,7 +108,12 @@ const Hero: React.FC = () => {
   return (
     // Top padding clears the fixed header
     <section ref={sectionRef} className="relative flex h-[100svh] min-h-[560px] flex-col overflow-hidden bg-black pt-[77px]">
-      <div ref={boardRef} className="relative flex-1 min-h-0">
+      <div
+        ref={boardRef}
+        className="relative flex-1 min-h-0"
+        // Slides up while the phone keyboard is open, so the quote stays in view above the chat
+        style={lift ? { transform: `translateY(${-lift}px)` } : undefined}
+      >
         <Chalkboard className="absolute inset-0" aiMode={aiMode} onQuoteLayout={handleQuoteLayout} />
       </div>
 
@@ -146,7 +181,9 @@ const Hero: React.FC = () => {
       </div>
 
       <AnimatePresence>
-        {aiMode && <AiModePanel key="panel" frame={frame} quoteBottom={quoteBottom} onClose={exitAiMode} />}
+        {aiMode && (
+          <AiModePanel key="panel" frame={frame} quote={quote} keyboard={keyboard} lift={lift} onClose={exitAiMode} />
+        )}
       </AnimatePresence>
       <AnimatePresence>{aiMode && <AiModeGlow key="glow" />}</AnimatePresence>
     </section>

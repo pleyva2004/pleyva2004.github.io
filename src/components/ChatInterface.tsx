@@ -25,6 +25,8 @@ interface ChatInterfaceProps {
   onClose: () => void;
   /** 'ai-mode' is chrome-less and fills its parent; the hero positions it. */
   variant?: 'popup' | 'ai-mode';
+  /** AI mode only: the on-screen keyboard is open, so room is short. */
+  keyboardOpen?: boolean;
 }
 
 const suggestions = [
@@ -80,7 +82,7 @@ const quickReplies = [
 
 const API_URL = "/api";
 
-const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup' }) => {
+const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup', keyboardOpen = false }) => {
   const isAiMode = variant === 'ai-mode';
   const reduceMotion = useReducedMotion();
   const logRef = useRef<HTMLDivElement>(null);
@@ -838,7 +840,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
           </motion.div>
         )}
 
-        {hasConversation && !busy && followUps.length > 0 && (
+        {/* Hidden while typing: with the keyboard open they would squeeze the conversation to a sliver */}
+        {hasConversation && !busy && !keyboardOpen && followUps.length > 0 && (
           // mt-auto docks the row and the input even when the log is not filling the space
           <div className="pointer-events-auto mt-auto flex shrink-0 flex-wrap justify-center gap-2 px-1">
             {followUps.map((suggestion) => chip(suggestion, 'h-8 px-3 text-xs', () => {
@@ -849,7 +852,8 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
           </div>
         )}
 
-        <div ref={inputRowRef} className="flex shrink-0 items-end gap-2">
+        {/* On phones the input sits at the bottom, right above the keyboard when it is open */}
+        <div ref={inputRowRef} className="mt-auto flex shrink-0 items-end gap-2 sm:mt-0">
           <button
             type="button"
             onClick={handleModeToggle}
