@@ -718,6 +718,11 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendMessage(inputText); }
   };
 
+  // Only mouse-and-keyboard visitors get the caret at once: on touch screens it would raise the keyboard over the chips.
+  useEffect(() => {
+    if (isAiMode && window.matchMedia('(pointer: fine)').matches) textareaRef.current?.focus({ preventScroll: true });
+  }, [isAiMode]);
+
   // ============ RENDER ============
   const currentModel = AVAILABLE_MODELS.find(m => m.id === currentModelId);
 
@@ -827,7 +832,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             className="pointer-events-auto mt-8 sm:mt-auto flex shrink-0 flex-col items-center gap-2 p-1 sm:flex-row sm:flex-wrap sm:justify-center"
           >
             {suggestions.slice(0, fitCount ?? suggestions.length).map((suggestion) => chip(suggestion, 'h-10 px-4 text-sm sm:h-auto sm:min-h-11', () => {
-              textareaRef.current?.focus({ preventScroll: true });
+              if (window.matchMedia('(pointer: fine)').matches) textareaRef.current?.focus({ preventScroll: true });
               handleSendMessage(suggestion);
             }))}
           </motion.div>
@@ -866,7 +871,6 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             <motion.div layout="position" className="flex items-end">
               <textarea
                 ref={textareaRef}
-                autoFocus
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 onKeyDown={(e) => {

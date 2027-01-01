@@ -46,6 +46,19 @@ const Hero: React.FC = () => {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [aiMode, exitAiMode]);
 
+  // On touch screens the page must not scroll under AI mode: iOS scrolls to a focused field otherwise.
+  useEffect(() => {
+    if (!aiMode || !window.matchMedia('(pointer: coarse)').matches) return;
+    const root = document.documentElement;
+    const previous = [root.style.overflow, document.body.style.overflow];
+    window.scrollTo(0, 0);
+    root.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    return () => {
+      [root.style.overflow, document.body.style.overflow] = previous;
+    };
+  }, [aiMode]);
+
   // Magnetic pull only for mouse-like pointers; on touch a tap would leave the button offset
   const [hasFinePointer, setHasFinePointer] = useState(false);
   const reduceMotion = useReducedMotion();
