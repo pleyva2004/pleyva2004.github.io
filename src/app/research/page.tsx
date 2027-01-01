@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiArrowLeft } from 'react-icons/fi';
 import Link from 'next/link';
+import Image from 'next/image';
 import ResearchCard from '@/components/ResearchCard';
 import ReadingListSidebar from '@/components/ReadingListSidebar';
 import { researchPapers } from '@/constants/research/research-papers';
@@ -37,13 +38,17 @@ export default function ResearchDashboard() {
     <div className="min-h-screen text-foreground">
       {/* Navigation */}
       <nav className="fixed top-0 left-0 right-0 z-50 bg-dark-card border-b border-white/10 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-6 py-4">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link
             href="/"
             className="inline-flex items-center gap-2 text-gray-400 hover:text-white transition-colors"
           >
             <FiArrowLeft /> Back to Home
           </Link>
+          <div className="flex items-center gap-2">
+            <Image src="/pablo_leyva.JPG" alt="" width={32} height={32} className="h-8 w-8 rounded-full border border-gray-600 object-cover" />
+            <span className="text-sm font-semibold text-white font-display tracking-tight">Pablo Leyva</span>
+          </div>
         </div>
       </nav>
 
@@ -62,7 +67,7 @@ export default function ResearchDashboard() {
                 Research
               </h1>
               <p className="text-gray-400 text-base md:text-lg mb-8 font-light">
-                Explore my research projects and academic work
+                Pablo Leyva’s research projects and academic work
               </p>
 
               {/* Filter Tabs */}
