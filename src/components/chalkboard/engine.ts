@@ -56,6 +56,8 @@ const CHALK_FADE_MS = 200;
 
 // AI mode: the board is cleared below the quote and then left alone.
 const AI_WIPE_SPEED = 1.5;
+// Smears fade fast so the stage under the conversation is clean within a couple of seconds.
+const AI_SMEAR_FADE_MS = 1200;
 const FINISH_MS = 250; // For what was still unwritten above the quote.
 
 /** The circle's bounding box, in px from the board's top left. */
@@ -640,9 +642,9 @@ export function createChalkboard(
 
   const isBlank = (item: Item) => glyphsOf(item.svg).every((glyph) => glyph.style.opacity === '0');
 
-  // By the box's centre, against the circle's centre, which is the board's.
+  // Below the quote unless wholly above the circle: the bottom edge must clear the circle's top.
   const isBelowQuote = ({ el }: Item) =>
-    parseFloat(el.style.top) + parseFloat(el.style.height) / 2 > board.clientHeight / 2;
+    parseFloat(el.style.top) + parseFloat(el.style.height) > circleBox().top;
 
   const topDown = (list: Item[]) =>
     list.sort((a, b) => parseFloat(a.el.style.top) - parseFloat(b.el.style.top));
@@ -677,7 +679,7 @@ export function createChalkboard(
       if (isBlank(item)) removeItem(item);
       else doomed.push(item);
     });
-    guard(eraser.erase(topDown(doomed), removeItem, AI_WIPE_SPEED), isCurrent);
+    guard(eraser.erase(topDown(doomed), removeItem, AI_WIPE_SPEED, AI_SMEAR_FADE_MS), isCurrent);
   }
 
   // An ordinary change of round, starting from whatever was left up.

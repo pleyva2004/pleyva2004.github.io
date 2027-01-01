@@ -379,6 +379,32 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
     return () => observer.disconnect();
   }, [hasConversation, anchorLog]);
 
+  // AI mode on phones: the opening chips are stacked, so render only as many as fit whole
+  const aiRootRef = useRef<HTMLDivElement>(null);
+  const inputRowRef = useRef<HTMLDivElement>(null);
+  const [fitCount, setFitCount] = useState<number | null>(null);
+  useEffect(() => {
+    const root = aiRootRef.current;
+    const inputRow = inputRowRef.current;
+    if (!isAiMode || hasConversation || !root || !inputRow) return;
+    const phone = window.matchMedia('(max-width: 639px)');
+    const measure = () => {
+      if (!phone.matches) return setFitCount(null);
+      // 32 = root gap + the block's top margin and padding; each chip takes 40 plus an 8 gap
+      const available = root.clientHeight - inputRow.offsetHeight - 32;
+      setFitCount(Math.max(0, Math.min(suggestions.length, Math.floor((available + 8) / 48))));
+    };
+    // Fires once on observe, which takes the first measurement
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    observer.observe(inputRow);
+    phone.addEventListener('change', measure);
+    return () => {
+      observer.disconnect();
+      phone.removeEventListener('change', measure);
+    };
+  }, [isAiMode, hasConversation]);
+
   // AI mode: end a reply that cannot arrive instead of leaving the dots up
   const lastMessage = messages[messages.length - 1];
   const awaitingReply = isAiMode && hasConversation && lastMessage.sender === 'bot'
@@ -707,17 +733,16 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
         // Holding focus in the input keeps the phone keyboard from closing
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPick}
-        className={`${size} shrink-0 whitespace-nowrap rounded-full border border-white/10 bg-black/60 font-display text-white/85 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white`}
+        className={`${size} max-w-full shrink-0 truncate rounded-full border border-white/10 bg-black/60 font-display text-white/85 transition-colors hover:border-white/25 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white`}
       >
         {suggestion}
       </button>
     );
-    const chipRow = 'pointer-events-auto flex shrink-0 gap-2 overflow-x-auto [scrollbar-width:none] sm:justify-center [&::-webkit-scrollbar]:hidden';
     const roundButton = 'pointer-events-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white';
     const send = () => { if (!busy) handleSendMessage(inputText); };
 
     return (
-      <div className="flex h-full min-w-0 flex-col gap-2">
+      <div ref={aiRootRef} className="flex h-full min-w-0 flex-col gap-2">
         {hasConversation && (
           <div
             ref={logRef}
@@ -799,9 +824,9 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
             initial={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: reduceMotion ? 0 : 0.4, delay: reduceMotion ? 0 : 0.2 }}
-            className={`${chipRow} mt-4 p-1 sm:flex-wrap sm:overflow-visible`}
+            className="pointer-events-auto mt-4 flex shrink-0 flex-col items-center gap-2 p-1 sm:flex-row sm:flex-wrap sm:justify-center"
           >
-            {suggestions.map((suggestion) => chip(suggestion, 'min-h-11 px-4 text-sm', () => {
+            {suggestions.slice(0, fitCount ?? suggestions.length).map((suggestion) => chip(suggestion, 'h-10 px-4 text-sm sm:h-auto sm:min-h-11', () => {
               textareaRef.current?.focus({ preventScroll: true });
               handleSendMessage(suggestion);
             }))}
@@ -810,7 +835,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
 
         {hasConversation && !busy && followUps.length > 0 && (
           // mt-auto docks the row and the input even when the log is not filling the space
-          <div className={`${chipRow} mt-auto px-1`}>
+          <div className="pointer-events-auto mt-auto flex shrink-0 flex-wrap justify-center gap-2 px-1">
             {followUps.map((suggestion) => chip(suggestion, 'h-8 px-3 text-xs', () => {
               // Don't raise the phone keyboard over the reply the visitor just asked for
               if (window.matchMedia('(pointer: fine)').matches) textareaRef.current?.focus({ preventScroll: true });
@@ -819,7 +844,7 @@ const ChatInterface: React.FC<ChatInterfaceProps> = ({ onClose, variant = 'popup
           </div>
         )}
 
-        <div className="flex shrink-0 items-end gap-2">
+        <div ref={inputRowRef} className="flex shrink-0 items-end gap-2">
           <button
             type="button"
             onClick={handleModeToggle}

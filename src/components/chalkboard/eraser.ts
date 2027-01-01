@@ -198,7 +198,7 @@ export function createEraser(
     return path;
   }
 
-  function createSmear(target: Wipeable) {
+  function createSmear(target: Wipeable, fadeMs?: number) {
     const { left, top, width, height } = boxOf(target);
     const canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
@@ -238,7 +238,7 @@ export function createEraser(
       unfaded.delete(fade);
       canvas.style.opacity = '0';
       const fading = animate(canvas, [{ opacity: 1 }, { opacity: 0 }], {
-        duration: between(SMEAR_MIN_MS, SMEAR_MAX_MS),
+        duration: fadeMs ?? between(SMEAR_MIN_MS, SMEAR_MAX_MS),
         easing: 'ease-in',
       });
       fading.animation.id = SMEAR_FADE_ID;
@@ -272,9 +272,10 @@ export function createEraser(
     target: Wipeable,
     { at, passes, duration }: ReturnType<typeof plan>,
     speed: number,
+    smearFadeMs?: number,
   ) {
     const path = maskOf(target);
-    const smear = createSmear(target);
+    const smear = createSmear(target, smearFadeMs);
     const spacing = board.clientWidth < SMALL_BOARD ? DUST_SPACING_SMALL : DUST_SPACING;
     const samples = passes * SAMPLES_PER_PASS;
     let sample = -1;
@@ -355,7 +356,12 @@ export function createEraser(
 
   return {
     /** Wipes the targets one after another; `onWiped` should take each off the board. */
-    async erase<T extends Wipeable>(targets: T[], onWiped: (target: T) => void, speed = 1) {
+    async erase<T extends Wipeable>(
+      targets: T[],
+      onWiped: (target: T) => void,
+      speed = 1,
+      smearFadeMs?: number,
+    ) {
       if (!targets.length) return;
       size = board.clientWidth < SMALL_BOARD ? SIZE_SMALL : SIZE;
       block.style.width = `${size.width}px`;
@@ -380,7 +386,7 @@ export function createEraser(
             { duration: APPEAR_MS / speed, easing: 'ease-out' },
           );
         }
-        await wipe(target, next, speed);
+        await wipe(target, next, speed, smearFadeMs);
         last = onBoard(target, next.at(1));
         onWiped(target);
       }
